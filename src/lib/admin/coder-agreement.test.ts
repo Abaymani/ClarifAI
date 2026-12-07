@@ -443,6 +443,72 @@ describe("calculateCoderAgreement", () => {
     }
   });
 
+  test("sums up each ICAP level's codes on their own", () => {
+    const agreement = calculateCoderAgreement(randomSessions(12), framework);
+    const pair = pairOf(agreement, "R1-R2");
+    const usesOf = (code: {
+      both: number;
+      onlyFirst: number;
+      onlySecond: number;
+    }) => code.both + code.onlyFirst + code.onlySecond;
+    const levelOf = (code: string) =>
+      framework.promptCodes.find((entry) => entry.code === code)!.level;
+
+    expect(pair.kappaWithinLevels!.map((entry) => entry.level)).toEqual([
+      "P",
+      "A",
+      "C",
+    ]);
+    for (const { level, kappa: entries } of pair.kappaWithinLevels!) {
+      const used = pair.perCode.filter(
+        (code) => levelOf(code.category) === level && usesOf(code) > 0,
+      );
+      expect(entries.map((entry) => entry.minUses)).toEqual(
+        [...new Set(used.map(usesOf))].sort((x, y) => x - y),
+      );
+      for (const entry of entries) {
+        const included = used.filter((code) => usesOf(code) >= entry.minUses);
+        const kappas = included.filter(
+          (code) => code.kappa !== null && code.kappa !== undefined,
+        );
+        const weight = kappas.reduce((sum, code) => sum + usesOf(code), 0);
+        expect(entry.codes).toBe(included.length);
+        expect(entry.plain.value).toBeCloseTo(
+          kappas.reduce((sum, code) => sum + code.kappa!, 0) / kappas.length,
+          12,
+        );
+        expect(entry.weighted.value).toBeCloseTo(
+          kappas.reduce((sum, code) => sum + usesOf(code) * code.kappa!, 0) /
+            weight,
+          12,
+        );
+        const both = included.reduce((sum, code) => sum + code.both, 0);
+        const onlyFirst = included.reduce(
+          (sum, code) => sum + code.onlyFirst,
+          0,
+        );
+        const onlySecond = included.reduce(
+          (sum, code) => sum + code.onlySecond,
+          0,
+        );
+        expect(entry.pooled.value).toBeCloseTo(
+          cohenKappa({
+            both,
+            onlyFirst,
+            onlySecond,
+            neither:
+              included.length * pair.prompts - both - onlyFirst - onlySecond,
+          })!,
+          12,
+        );
+      }
+    }
+    // The C level has two codes, so its summaries over both have intervals.
+    const c = pair.kappaWithinLevels!.find((entry) => entry.level === "C")!;
+    expect(c.kappa[0].codes).toBe(2);
+    expect(c.kappa[0].plain.interval).not.toBeNull();
+  });
+
   test("gives each ICAP level a kappa with an interval", () => {
     const agreement = calculateCoderAgreement(randomSessions(12), framework);
 

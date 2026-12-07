@@ -80,10 +80,13 @@ export function KappaView({
   const variant = agreement?.variants.find(
     (candidate) => candidate.lesson === lesson && candidate.base === base,
   );
-  // Results stored before DL-095 have no kappa, and before DL-096 none per level.
+  // Results stored before DL-095 have no kappa, and before DL-096 and DL-097
+  // none per level.
   const hasKappa = agreement?.variants[0]?.pairs[0]?.kappa !== undefined;
   const hasLevelKappa =
-    agreement?.variants[0]?.pairs[0]?.perLevel[0]?.kappaInterval !== undefined;
+    agreement?.variants[0]?.pairs[0]?.perLevel[0]?.kappaInterval !==
+      undefined &&
+    agreement?.variants[0]?.pairs[0]?.kappaWithinLevels !== undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -162,6 +165,32 @@ export function KappaView({
             </dl>
             <Scale />
           </section>
+
+          {variant.pairs.some((pair) => pair.kappaWithinLevels) ? (
+            <section
+              className="flex flex-col gap-3"
+              aria-labelledby="kappa-within-levels"
+            >
+              <h2 id="kappa-within-levels" className="text-xl font-semibold">
+                Medelvärden inom varje ICAP-nivå
+              </h2>
+              <p className="max-w-4xl text-sm text-muted-foreground">
+                Samma tre sammanfattningar, räknade över P-, A- och C-koderna
+                var för sig med samma minimum. Ger två kodare olika koder på
+                samma nivå räknas det här som oenighet om båda koderna, medan
+                kortens κ per ICAP-nivå bara frågar om båda gav nivån.
+              </p>
+              {variant.pairs.map((pair) => (
+                <WithinLevelsTable
+                  key={pair.pair}
+                  pair={pair}
+                  codes={codes}
+                  minimum={minimum}
+                  base={base}
+                />
+              ))}
+            </section>
+          ) : null}
 
           <section
             className="flex flex-col gap-3"
@@ -338,6 +367,133 @@ function Estimate({
         </span>
       </dd>
     </div>
+  );
+}
+
+const GROUPS: { level: IcapLevel | null; label: string }[] = [
+  { level: null, label: "Alla koder" },
+  { level: "P", label: "Passiv (P-koder)" },
+  { level: "A", label: "Aktiv (A-koder)" },
+  { level: "C", label: "Konstruktiv (C-koder)" },
+];
+
+function WithinLevelsTable({
+  pair,
+  codes,
+  minimum,
+  base,
+}: {
+  pair: PairAgreement;
+  codes: AgreementCode[];
+  minimum: number;
+  base: AgreementBase;
+}) {
+  const levelOf = new Map(codes.map((code) => [code.code, code.level]));
+  const caption = (
+    <span className="text-sm font-semibold">{pairName(pair.pair)}</span>
+  );
+  if (pair.prompts === 0) {
+    return (
+      <div className="rounded-xl border bg-background p-4">
+        {caption}
+        <p className="mt-2 text-sm text-muted-foreground">
+          {base === "pair"
+            ? "Inga transkript som båda har kodat."
+            : "Inga transkript som alla tre har kodat."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-xl border bg-background">
+      <table className="w-full min-w-3xl table-fixed border-collapse text-left text-sm">
+        <caption className="px-4 pt-3 text-left">
+          {caption}
+          <span className="sr-only">: medelvärden inom varje ICAP-nivå</span>
+        </caption>
+        <thead>
+          <tr className="border-b">
+            <th scope="col" className="w-56 px-4 py-2 font-medium">
+              Koder
+            </th>
+            {SUMMARIES.map((summary) => (
+              <th
+                key={summary.key}
+                scope="col"
+                className="px-4 py-2 font-medium"
+              >
+                {summary.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {GROUPS.map(({ level, label }) => {
+            const kappa =
+              level === null
+                ? pair.kappa
+                : pair.kappaWithinLevels?.find((entry) => entry.level === level)
+                    ?.kappa;
+            const summary = summaryFor(kappa ?? [], minimum);
+            const used = pair.perCode.filter(
+              (code) =>
+                uses(code) > 0 &&
+                (level === null || levelOf.get(code.category) === level),
+            ).length;
+            return (
+              <tr key={label} className="border-b last:border-0">
+                <th scope="row" className="px-4 py-2 align-top font-semibold">
+                  {label}
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {summary
+                      ? `${summary.codes} av ${used} använda koder`
+                      : `Ingen kod har minst ${minimum} användningar`}
+                  </span>
+                </th>
+                {SUMMARIES.map(({ key }) => (
+                  <td key={key} className="px-4 py-2 align-top">
+                    {summary ? (
+                      <EstimateCell
+                        estimate={summary[key]}
+                        transcripts={pair.transcripts}
+                      />
+                    ) : (
+                      "–"
+                    )}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function EstimateCell({
+  estimate,
+  transcripts,
+}: {
+  estimate: KappaEstimate;
+  transcripts: number;
+}) {
+  return (
+    <>
+      <span className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-semibold tabular-nums">
+          {formatKappa(estimate.value)}
+        </span>
+        {estimate.value !== null ? (
+          <span className="text-xs">{landisKochName(estimate.value)}</span>
+        ) : null}
+      </span>
+      <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs tabular-nums">
+        {formatInterval(estimate.interval, "KI")}
+        <Uncertain transcripts={transcripts} />
+      </span>
+    </>
   );
 }
 

@@ -105,6 +105,8 @@ export type PairAgreement = {
   perCode: CategoryAgreement[];
   perLevel: CategoryAgreement[];
   kappa?: KappaByMinimum[];
+  // The same summaries over each ICAP level's codes on their own (DL-097).
+  kappaWithinLevels?: { level: IcapLevel; kappa: KappaByMinimum[] }[];
   // For the AI's pairs on the transcripts all three coded: their alpha minus
   // Armin–Frida's, null where either is undefined.
   versusResearchers?: { codes: Difference | null; levels: Difference | null };
@@ -197,7 +199,10 @@ export function calculateCoderAgreement(
   sessions: readonly AgreementSessionInput[],
   framework: Pick<Framework, "promptCodes">,
 ): CoderAgreement {
-  const { coded, comparedCodes } = codedTranscripts(sessions, framework);
+  const { coded, comparedCodes, codeLevels } = codedTranscripts(
+    sessions,
+    framework,
+  );
 
   const variants = [null, ...LESSONS].flatMap((lesson, l) =>
     BASES.map((base, b): AgreementVariant => {
@@ -211,6 +216,7 @@ export function calculateCoderAgreement(
           pool,
           base,
           comparedCodes,
+          codeLevels,
           BOOTSTRAP.seed + 10 * (2 * l + b),
         ),
       };
@@ -340,6 +346,7 @@ function comparePairs(
   pool: CodedTranscript[],
   base: AgreementBase,
   comparedCodes: readonly string[],
+  codeLevels: readonly IcapLevel[],
   seed: number,
 ): PairAgreement[] {
   const pairs = PAIRS.map(({ pair, first, second }) => {
@@ -391,6 +398,7 @@ function comparePairs(
       first,
       second,
       comparedCodes,
+      codeLevels,
       seed + 4 + p,
     );
 
@@ -431,6 +439,10 @@ function comparePairs(
         kappaInterval: kappa.levels[k],
       })),
       kappa: kappa.byMinimum,
+      kappaWithinLevels: LEVELS.map((level, k) => ({
+        level,
+        kappa: kappa.withinLevels[k],
+      })),
       ...(together && first === "AI"
         ? {
             versusResearchers: {
@@ -454,15 +466,21 @@ function comparePairs(
 // Kappa per code is a sum of per-transcript 2 × 2 tables, so a draw only reweights
 // them. The codes in each summary are chosen on all the pair's transcripts and
 // stay the same in every draw; a code that a draw leaves unused has no kappa there
-// and drops out of that draw's means. The same draws give each ICAP level's kappa
-// its interval, a prompt having a level when it has any code on it (DL-096).
+// and drops out of that draw's means. The same draws sum up each ICAP level's
+// codes on their own (DL-097) and give each level's kappa its interval, a prompt
+// having a level when it has any code on it (DL-096).
 function kappaStatistics(
   shared: CodedTranscript[],
   first: Coder,
   second: Coder,
   comparedCodes: readonly string[],
+  codeLevels: readonly IcapLevel[],
   seed: number,
-): { byMinimum: KappaByMinimum[]; levels: (Interval | null)[] } {
+): {
+  byMinimum: KappaByMinimum[];
+  withinLevels: KappaByMinimum[][];
+  levels: (Interval | null)[];
+} {
   const perTranscript = shared.map((transcript) =>
     comparedCodes.map((code) =>
       codeTable(
@@ -476,20 +494,32 @@ function kappaStatistics(
     sumTables(perTranscript.map((row) => row[c])),
   );
 
-  // Most used first, so each minimum selects a prefix; it ends after the last
-  // code with that many uses.
+  // Most used first, so each minimum selects a prefix of a group of codes: all
+  // of them, then each level's. Positions in `order` keep that order within a
+  // level, and a prefix ends after the last code with that many uses.
   const order = comparedCodes
     .map((_, c) => c)
     .filter((c) => uses(totals[c]) > 0)
     .sort((x, y) => uses(totals[y]) - uses(totals[x]));
-  const ends = order.flatMap((c, i) =>
-    i === order.length - 1 || uses(totals[order[i + 1]]) !== uses(totals[c])
-      ? [i + 1]
-      : [],
+  const usesAt = (i: number) => uses(totals[order[i]]);
+  const groups = [
+    order.map((_, i) => i),
+    ...LEVELS.map((level) =>
+      order.flatMap((c, i) => (codeLevels[c] === level ? [i] : [])),
+    ),
+  ];
+  const groupEnds = groups.map((group) =>
+    group.flatMap((i, k) =>
+      k === group.length - 1 || usesAt(group[k + 1]) !== usesAt(i)
+        ? [k + 1]
+        : [],
+    ),
   );
-  const estimates = prefixSummaries(
-    order.map((c) => totals[c]),
-    ends,
+  const estimates = groups.map((group, g) =>
+    prefixSummaries(
+      group.map((i) => totals[order[i]]),
+      groupEnds[g],
+    ),
   );
 
   // A draw adds up thousands of small tables. Most codes are absent from most
@@ -548,35 +578,49 @@ function kappaStatistics(
         neither:
           drawnPrompts - counts[3 * i] - counts[3 * i + 1] - counts[3 * i + 2],
       });
+      const tables = order.map((_, i) => table(sum, i));
       return [
-        ...prefixSummaries(
-          order.map((_, i) => table(sum, i)),
-          ends,
-        ).flatMap(({ plain, weighted, pooled }) => [plain, weighted, pooled]),
+        ...groups.flatMap((group, g) =>
+          prefixSummaries(
+            group.map((i) => tables[i]),
+            groupEnds[g],
+          ).flatMap(({ plain, weighted, pooled }) => [plain, weighted, pooled]),
+        ),
         ...LEVELS.map((_, i) => cohenKappa(table(levelSum, i))),
       ];
     },
     { resamples: BOOTSTRAP.resamples, seed },
   );
 
-  const byMinimum = ends
-    .map((end, k) => ({
-      minUses: uses(totals[order[end - 1]]),
-      codes: end,
-      plain: { value: estimates[k].plain, interval: intervalOf(draws[3 * k]) },
-      weighted: {
-        value: estimates[k].weighted,
-        interval: intervalOf(draws[3 * k + 1]),
-      },
-      pooled: {
-        value: estimates[k].pooled,
-        interval: intervalOf(draws[3 * k + 2]),
-      },
-    }))
-    .reverse();
+  // The draws come group by group, three summaries per prefix.
+  let offset = 0;
+  const [byMinimum, ...withinLevels] = groups.map((group, g) => {
+    const start = offset;
+    offset += 3 * groupEnds[g].length;
+    return groupEnds[g]
+      .map((end, k) => {
+        const at = start + 3 * k;
+        const estimate = estimates[g][k];
+        return {
+          minUses: usesAt(group[end - 1]),
+          codes: end,
+          plain: { value: estimate.plain, interval: intervalOf(draws[at]) },
+          weighted: {
+            value: estimate.weighted,
+            interval: intervalOf(draws[at + 1]),
+          },
+          pooled: {
+            value: estimate.pooled,
+            interval: intervalOf(draws[at + 2]),
+          },
+        };
+      })
+      .reverse();
+  });
   return {
     byMinimum,
-    levels: LEVELS.map((_, i) => intervalOf(draws[3 * ends.length + i])),
+    withinLevels,
+    levels: LEVELS.map((_, i) => intervalOf(draws[offset + i])),
   };
 }
 
@@ -709,7 +753,12 @@ function difference(
 function codedTranscripts(
   sessions: readonly AgreementSessionInput[],
   framework: Pick<Framework, "promptCodes">,
-): { coded: CodedTranscript[]; comparedCodes: string[] } {
+): {
+  coded: CodedTranscript[];
+  comparedCodes: string[];
+  // The ICAP level of each compared code, in the same order.
+  codeLevels: IcapLevel[];
+} {
   const levels = promptCodeLevels(framework);
   const comparedCodes = framework.promptCodes
     .map((entry) => entry.code)
@@ -720,6 +769,7 @@ function codedTranscripts(
       codedTranscript(session, compared, levels),
     ),
     comparedCodes,
+    codeLevels: comparedCodes.map((code) => levels.get(code) as IcapLevel),
   };
 }
 
