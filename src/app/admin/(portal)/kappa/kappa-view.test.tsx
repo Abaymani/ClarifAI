@@ -277,18 +277,66 @@ describe("KappaView", () => {
     }
   });
 
+  test("sums up each ICAP level's codes on their own, with the same minimum", () => {
+    renderView();
+    const pair = twelve.variants[0].pairs[0];
+    const table = () =>
+      within(
+        screen.getByRole("table", {
+          name: "Armin – Frida: medelvärden inom varje ICAP-nivå",
+        }),
+      );
+    const row = (label: RegExp) =>
+      within(table().getByRole("rowheader", { name: label }).closest("tr")!);
+
+    expect(
+      table()
+        .getAllByRole("rowheader")
+        .map((header) => header.firstChild?.textContent),
+    ).toEqual([
+      "Alla koder",
+      "Passiv (P-koder)",
+      "Aktiv (A-koder)",
+      "Konstruktiv (C-koder)",
+    ]);
+    // One code per level here, so each level's three summaries are its kappa.
+    const active = summaryFor(
+      pair.kappaWithinLevels!.find((entry) => entry.level === "A")!.kappa,
+      5,
+    )!;
+    expect(row(/^Aktiv/).getByText("1 av 1 använda koder")).toBeTruthy();
+    expect(
+      row(/^Aktiv/).getAllByText(formatKappa(active.plain.value)),
+    ).toHaveLength(3);
+    // With one code, the three summaries share their draws and interval.
+    expect(
+      row(/^Aktiv/).getAllByText(formatInterval(active.pooled.interval, "KI")),
+    ).toHaveLength(3);
+    expect(row(/^Alla koder/).getByText("3 av 3 använda koder")).toBeTruthy();
+
+    // Armin and Frida's A2 has 6 uses.
+    setMinimum("7");
+    expect(
+      row(/^Aktiv/).getByText("Ingen kod har minst 7 användningar"),
+    ).toBeTruthy();
+    expect(row(/^Aktiv/).getAllByText("–")).toHaveLength(3);
+    expect(row(/^Passiv/).getByText("1 av 1 använda koder")).toBeTruthy();
+  });
+
   test("asks for a new run when the stored result has no kappa per level", () => {
-    // As stored between DL-095 and DL-096.
+    // As stored before DL-096 and DL-097.
     const old = JSON.parse(
       JSON.stringify(twelve, (key, value) =>
-        key === "perLevel"
-          ? (value as object[]).map((level) => {
-              const copy = { ...level } as Record<string, unknown>;
-              delete copy.kappa;
-              delete copy.kappaInterval;
-              return copy;
-            })
-          : value,
+        key === "kappaWithinLevels"
+          ? undefined
+          : key === "perLevel"
+            ? (value as object[]).map((level) => {
+                const copy = { ...level } as Record<string, unknown>;
+                delete copy.kappa;
+                delete copy.kappaInterval;
+                return copy;
+              })
+            : value,
       ),
     ) as StoredCoderAgreement;
     renderView(old);
@@ -300,6 +348,11 @@ describe("KappaView", () => {
       card("Armin – Frida").queryByRole("heading", { name: "Per ICAP-nivå" }),
     ).toBeNull();
     expect(card("Armin – Frida").getByText("Medelvärde")).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", {
+        name: "Medelvärden inom varje ICAP-nivå",
+      }),
+    ).toBeNull();
   });
 
   test("lists Landis and Koch's bands", () => {

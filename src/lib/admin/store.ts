@@ -401,6 +401,15 @@ const kappaEstimateSchema = z.object({
   value: z.number().nullable(),
   interval: boundsSchema.nullable(),
 });
+const kappaByMinimumSchema = z.array(
+  z.object({
+    minUses: z.number(),
+    codes: z.number(),
+    plain: kappaEstimateSchema,
+    weighted: kappaEstimateSchema,
+    pooled: kappaEstimateSchema,
+  }),
+);
 const categorySchema = z.object({
   category: z.string(),
   alpha: z.number().nullable(),
@@ -447,14 +456,13 @@ const coderAgreementSchema: z.ZodType<CoderAgreement> = z.object({
           levels: setSchema,
           perCode: z.array(categorySchema),
           perLevel: z.array(categorySchema),
-          kappa: z
+          kappa: kappaByMinimumSchema.optional(),
+          // Optional: results stored before DL-097 have none.
+          kappaWithinLevels: z
             .array(
               z.object({
-                minUses: z.number(),
-                codes: z.number(),
-                plain: kappaEstimateSchema,
-                weighted: kappaEstimateSchema,
-                pooled: kappaEstimateSchema,
+                level: z.enum(["P", "A", "C"]),
+                kappa: kappaByMinimumSchema,
               }),
             )
             .optional(),
