@@ -37,7 +37,7 @@ export default async function AdminKappaPage() {
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Hur väl Armin, Frida och AI:n är överens om varje promptkod, mätt med
           Cohens κ: 1 betyder full överensstämmelse och 0 inte bättre än
-          slumpen. Koderna sammanfattas på tre sätt, var och en med intervall.
+          slumpen. Koderna sammanfattas i ett poolat κ med intervall.
         </p>
       </div>
       <KappaView
