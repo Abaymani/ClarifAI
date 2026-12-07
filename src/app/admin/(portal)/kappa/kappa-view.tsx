@@ -60,7 +60,7 @@ const SUMMARIES: {
     key: "pooled",
     name: "Poolat κ",
     meaning:
-      "Ett enda κ från alla kodernas fyrfältstabeller adderade, så att varje beslut om en kod på en prompt räknas en gång. Hamnar oftast nära det viktade medelvärdet.",
+      "Kodernas observerade och slumpmässiga överensstämmelse räknas var för sig, medelvärdesbildas och sätts in i formeln för κ, enligt De Vries m.fl. (2008), det sätt NVivo rekommenderar för ett sammanlagt κ. Det blir ett medelvärde av kodernas κ där en kod väger mer ju oftare den ges, upp till hälften av prompterna, så för sällsynta koder hamnar det nära det viktade medelvärdet.",
   },
 ];
 
@@ -98,7 +98,9 @@ export function KappaView({
             ? "Det här resultatet saknar κ; beräkna igen för att få det."
             : !hasLevelKappa
               ? "Det här resultatet saknar κ per ICAP-nivå; beräkna igen för att få det."
-              : null
+              : agreement?.pooledKappa !== "deVries2008"
+                ? "Det här resultatets poolade κ är beräknat på ett äldre sätt; beräkna igen för att få det enligt De Vries m.fl. (2008)."
+                : null
         }
       />
       <Method />

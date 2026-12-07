@@ -131,6 +131,9 @@ export type AgreementTranscript = {
 
 export type CoderAgreement = {
   bootstrap?: { resamples: number; seed: number };
+  // How pooled kappa was calculated. Results stored before DL-098 have none: they
+  // pooled the codes' tables instead.
+  pooledKappa?: "deVries2008";
   transcripts: AgreementTranscript[];
   variants: AgreementVariant[];
 };
@@ -249,7 +252,12 @@ export function calculateCoderAgreement(
     ];
   });
 
-  return { bootstrap: BOOTSTRAP, transcripts, variants };
+  return {
+    bootstrap: BOOTSTRAP,
+    pooledKappa: "deVries2008",
+    transcripts,
+    variants,
+  };
 }
 
 // Alpha before and after framework changes, on the same transcripts and the same

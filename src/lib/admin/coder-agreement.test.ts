@@ -482,23 +482,22 @@ describe("calculateCoderAgreement", () => {
             weight,
           12,
         );
-        const both = included.reduce((sum, code) => sum + code.both, 0);
-        const onlyFirst = included.reduce(
-          (sum, code) => sum + code.onlyFirst,
-          0,
-        );
-        const onlySecond = included.reduce(
-          (sum, code) => sum + code.onlySecond,
-          0,
-        );
+        // De Vries et al. (2008): each code's observed and chance agreement,
+        // averaged over the codes.
+        const parts = included.map((code) => {
+          const first = (code.both + code.onlyFirst) / pair.prompts;
+          const second = (code.both + code.onlySecond) / pair.prompts;
+          return {
+            observed: 1 - (code.onlyFirst + code.onlySecond) / pair.prompts,
+            expected: first * second + (1 - first) * (1 - second),
+          };
+        });
+        const observed =
+          parts.reduce((sum, part) => sum + part.observed, 0) / parts.length;
+        const expected =
+          parts.reduce((sum, part) => sum + part.expected, 0) / parts.length;
         expect(entry.pooled.value).toBeCloseTo(
-          cohenKappa({
-            both,
-            onlyFirst,
-            onlySecond,
-            neither:
-              included.length * pair.prompts - both - onlyFirst - onlySecond,
-          })!,
+          (observed - expected) / (1 - expected),
           12,
         );
       }
