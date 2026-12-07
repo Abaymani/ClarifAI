@@ -14,6 +14,7 @@ import {
 const framework = {
   promptCodes: [
     { code: "P2", name: "Passiv", level: "P" },
+    { code: "P5", name: "Passiv", level: "P" },
     { code: "A6", name: "Aktiv", level: "A" },
     { code: "C10", name: "Konstruktiv", level: "C" },
     { code: "NA3", name: "Ej tillämplig", level: "NA" },
@@ -35,16 +36,23 @@ function session(
   };
 }
 
-// Unless given, every code is taken to sit on a prompt of its own.
+// Unless given, every code is taken to sit on a prompt of its own, and every
+// prompt to have a P, A or C code.
 const coded = (
   P: number,
   A: number,
   C: number,
-  codedPrompts = P + A + C,
+  {
+    codedPrompts = P + A + C,
+    passivePrompts = P,
+    prompts = codedPrompts,
+  }: { codedPrompts?: number; passivePrompts?: number; prompts?: number } = {},
 ): DevelopmentLesson => ({
   state: "coded",
   counts: { P, A, C },
   codedPrompts,
+  passivePrompts,
+  prompts,
 });
 const uncoded: DevelopmentLesson = { state: "uncoded" };
 const noTranscript: DevelopmentLesson = { state: "noTranscript" };
@@ -70,12 +78,39 @@ describe("studentDevelopment", () => {
     expect(student.lessons.AI).toEqual([
       noTranscript,
       // Message 1 has P2 and C10 and message 3 has A6; message 5 has only NA.
-      coded(1, 1, 1, 2),
+      coded(1, 1, 1, { codedPrompts: 2, prompts: 3 }),
       noTranscript,
       noTranscript,
     ]);
-    expect(student.lessons.R1[1]).toEqual(coded(1, 0, 0));
+    expect(student.lessons.R1[1]).toEqual(coded(1, 0, 0, { prompts: 3 }));
     expect(student.lessons.R2[1]).toEqual(uncoded);
+  });
+
+  it("counts prompts with a P code once each, out of every student prompt", () => {
+    const [student] = studentDevelopment(
+      [
+        session(
+          "7",
+          2,
+          {
+            AI: [
+              { message: 1, codes: ["P2", "P5", "C10"] },
+              { message: 3, codes: ["P2"] },
+              { message: 5, codes: ["NA3"] },
+              // Message 7 has no code, and message 2 is not a student prompt.
+              { message: 2, codes: ["P2"] },
+            ],
+          },
+          [1, 3, 5, 7],
+        ),
+      ],
+      framework,
+      null,
+    );
+
+    expect(student.lessons.AI[1]).toEqual(
+      coded(3, 0, 1, { codedPrompts: 2, passivePrompts: 2, prompts: 4 }),
+    );
   });
 
   it("treats a lesson coded with only NA as coded, with no P, A or C", () => {
@@ -84,7 +119,7 @@ describe("studentDevelopment", () => {
       framework,
       null,
     );
-    expect(student.lessons.R2[2]).toEqual(coded(0, 0, 0));
+    expect(student.lessons.R2[2]).toEqual(coded(0, 0, 0, { prompts: 3 }));
   });
 
   it("ignores codes on messages that are not student prompts", () => {
@@ -109,7 +144,9 @@ describe("studentDevelopment", () => {
       framework,
       null,
     );
-    expect(student.lessons.R1[1]).toEqual(coded(0, 1, 1, 1));
+    expect(student.lessons.R1[1]).toEqual(
+      coded(0, 1, 1, { codedPrompts: 1, prompts: 3 }),
+    );
   });
 
   it("shows lesson 1 under the participant's later code", () => {
@@ -128,8 +165,8 @@ describe("studentDevelopment", () => {
 
     expect(students.map((student) => student.participantCode)).toEqual(["12"]);
     expect(students[0].lessons.AI.slice(0, 2)).toEqual([
-      coded(1, 0, 0),
-      coded(0, 0, 1),
+      coded(1, 0, 0, { prompts: 3 }),
+      coded(0, 0, 1, { prompts: 3 }),
     ]);
   });
 

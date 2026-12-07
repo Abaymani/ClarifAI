@@ -29,6 +29,10 @@ export type DevelopmentLesson =
       // Student prompts with at least one P, A or C code, for the passive share
       // page (DL-080).
       codedPrompts: number;
+      // Prompts with at least one P code, and every student prompt in the
+      // transcript, coded or not, for the share of passive prompts (DL-099).
+      passivePrompts: number;
+      prompts: number;
     };
 
 // Students only reflect in lessons 2 and 3.
@@ -131,18 +135,28 @@ function lessonCounts(
 
   const counts: IcapCounts = { P: 0, A: 0, C: 0 };
   let codedPrompts = 0;
+  let passivePrompts = 0;
   for (const codes of byPrompt.values()) {
     let levelled = false;
+    let passive = false;
     for (const code of codes) {
       const level = levels.get(code);
       if (level === "P" || level === "A" || level === "C") {
         counts[level] += 1;
         levelled = true;
+        if (level === "P") passive = true;
       }
     }
     if (levelled) codedPrompts += 1;
+    if (passive) passivePrompts += 1;
   }
-  return { state: "coded", counts, codedPrompts };
+  return {
+    state: "coded",
+    counts,
+    codedPrompts,
+    passivePrompts,
+    prompts: prompts.size,
+  };
 }
 
 export function totalCodes(counts: IcapCounts): number {

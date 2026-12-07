@@ -9,6 +9,7 @@ import {
   passiveShare,
   type PassiveAggregation,
   type PassiveFigure,
+  type PassiveMeasure,
   type PassiveStudents,
 } from "@/lib/admin/passive-share";
 import type { StudentDevelopment } from "@/lib/admin/student-development";
@@ -30,28 +31,89 @@ const POINTS = new Intl.NumberFormat("sv-SE", {
   signDisplay: "exceptZero",
 });
 
+type MeasureText = {
+  description: string;
+  pooled: string;
+  pooledDescription: string;
+  table: string;
+  rows: [string, (figure: PassiveFigure) => string][];
+  tableNote: string;
+  chartNote: string;
+  unit: [one: string, many: string];
+};
+
+const MEASURES: Record<PassiveMeasure, MeasureText> = {
+  codes: {
+    description:
+      "P-koder delat med alla P-, A- och C-koder. En prompt kodad P och C räknas som en P och en C, och NA räknas inte.",
+    pooled: "Alla koder sammanslagna",
+    pooledDescription:
+      "Alla P-koder delat med alla koder, så elever med fler koder väger mer.",
+    table: "Andel passiva koder per lektion",
+    rows: [
+      ["Andel passivt", (f) => formatShare(f.share, PRECISE)],
+      ["Elever", (f) => String(f.students)],
+      ["Koder", (f) => String(f.total)],
+      ["Promptar", (f) => String(f.codedPrompts)],
+    ],
+    tableNote:
+      "Promptar räknar promptar med minst en P-, A- eller C-kod. En prompt kan ha flera koder, så det kan finnas fler koder än promptar.",
+    chartNote: "n är antalet elever med P-, A- eller C-koder i lektionen.",
+    unit: ["kod", "koder"],
+  },
+  prompts: {
+    description:
+      "Promptar med minst en P-kod delat med alla elevernas promptar i AI-kodade transkript, också promptar utan kod eller med bara NA. Måttet beror inte på A- och C-koderna.",
+    pooled: "Alla promptar sammanslagna",
+    pooledDescription:
+      "Alla promptar med P delat med alla promptar, så elever med fler promptar väger mer.",
+    table: "Andel promptar med P per lektion",
+    rows: [
+      ["Andel passivt", (f) => formatShare(f.share, PRECISE)],
+      ["Elever", (f) => String(f.students)],
+      ["Promptar med P", (f) => String(f.passive)],
+      ["Alla promptar", (f) => String(f.total)],
+    ],
+    tableNote:
+      "Promptar med P räknar promptar med minst en P-kod, en gång även om de har flera. Alla promptar räknar också promptar utan kod eller med bara NA-koder.",
+    chartNote: "n är antalet elever med AI-kodning i lektionen.",
+    unit: ["prompt", "promptar"],
+  },
+};
+
 export function PassiveShareView({
   students,
 }: {
   students: StudentDevelopment[];
 }) {
+  const [measure, setMeasure] = useState<PassiveMeasure>("codes");
   const [aggregation, setAggregation] = useState<PassiveAggregation>("mean");
   const [selection, setSelection] = useState<PassiveStudents>("all");
   const result = useMemo(
-    () => passiveShare(students, aggregation, selection),
-    [students, aggregation, selection],
+    () => passiveShare(students, measure, aggregation, selection),
+    [students, measure, aggregation, selection],
   );
+  const text = MEASURES[measure];
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <SegmentedControl
+          label="Mått"
+          value={measure}
+          onChange={setMeasure}
+          options={[
+            ["codes", "Andel passiva koder"],
+            ["prompts", "Andel promptar med P"],
+          ]}
+        />
         <SegmentedControl
           label="Räkna som"
           value={aggregation}
           onChange={setAggregation}
           options={[
             ["mean", "Medel per elev"],
-            ["pooled", "Alla koder sammanslagna"],
+            ["pooled", text.pooled],
           ]}
         />
         <SegmentedControl
@@ -65,9 +127,10 @@ export function PassiveShareView({
         />
       </div>
       <p className="-mt-2 max-w-3xl text-xs text-muted-foreground">
+        {text.description}{" "}
         {aggregation === "mean"
           ? "Varje elevs andel räknas först och sedan medelvärdet, så alla elever väger lika."
-          : "Alla P-koder delat med alla koder, så elever med fler koder väger mer."}{" "}
+          : text.pooledDescription}{" "}
         {selection === "allFour"
           ? "Bara elever med AI-kodning i alla fyra lektionerna, så varje siffra bygger på samma elever."
           : "Alla elever med AI-kodning i lektionen; vilka elever som ingår kan skilja mellan lektionerna."}
@@ -78,13 +141,13 @@ export function PassiveShareView({
           label="Pre-interaktion"
           sub="lektion 1 och 2"
           value={formatShare(result.pre.share, PRECISE)}
-          detail={figureDetail(result.pre)}
+          detail={figureDetail(result.pre, text)}
         />
         <Tile
           label="Post-interaktion"
           sub="lektion 3 och 4"
           value={formatShare(result.post.share, PRECISE)}
-          detail={figureDetail(result.post)}
+          detail={figureDetail(result.post, text)}
         />
         <Tile
           label="Förändring"
@@ -99,6 +162,7 @@ export function PassiveShareView({
 
       <PassiveStatistics
         result={result}
+        measure={measure}
         aggregation={aggregation}
         selection={selection}
       />
@@ -106,14 +170,13 @@ export function PassiveShareView({
       <figure className="flex flex-col gap-1">
         <PassiveChart lessons={result.lessons} />
         <figcaption className="text-xs text-muted-foreground">
-          Prickar är enskilda elever och linjen är gruppen. n är antalet elever
-          med P-, A- eller C-koder i lektionen.
+          Prickar är enskilda elever och linjen är gruppen. {text.chartNote}
         </figcaption>
       </figure>
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] border-collapse text-sm">
-          <caption className="sr-only">Andel passiva koder per lektion</caption>
+          <caption className="sr-only">{text.table}</caption>
           <thead>
             <tr className="border-b text-muted-foreground">
               <th scope="col" className="py-2 pr-3 text-left font-medium">
@@ -133,14 +196,7 @@ export function PassiveShareView({
             </tr>
           </thead>
           <tbody>
-            {(
-              [
-                ["Andel passivt", (f) => formatShare(f.share, PRECISE)],
-                ["Elever", (f) => String(f.students)],
-                ["Koder", (f) => String(f.codes)],
-                ["Promptar", (f) => String(f.prompts)],
-              ] as [string, (figure: PassiveFigure) => string][]
-            ).map(([label, format]) => (
+            {text.rows.map(([label, format]) => (
               <tr key={label} className="border-b last:border-0">
                 <th scope="row" className="py-2 pr-3 text-left font-medium">
                   {label}
@@ -159,9 +215,8 @@ export function PassiveShareView({
             ))}
           </tbody>
         </table>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Promptar räknar promptar med minst en P-, A- eller C-kod. En prompt
-          kan ha flera koder, så det kan finnas fler koder än promptar.
+        <p className="mt-2 max-w-3xl text-xs text-muted-foreground">
+          {text.tableNote}
         </p>
       </div>
     </div>
@@ -321,8 +376,9 @@ function formatShare(
   return share === null ? "–" : format.format(share);
 }
 
-function figureDetail(figure: PassiveFigure): string {
-  return `${studentCount(figure.students)} · ${figure.codes} ${figure.codes === 1 ? "kod" : "koder"}`;
+function figureDetail(figure: PassiveFigure, text: MeasureText): string {
+  const [one, many] = text.unit;
+  return `${studentCount(figure.students)} · ${figure.total} ${figure.total === 1 ? one : many}`;
 }
 
 function studentCount(count: number): string {

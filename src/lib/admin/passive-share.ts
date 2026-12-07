@@ -1,13 +1,14 @@
 // The group's share of passive codes in the AI coding, per lesson and pre and post
 // interaction (DL-080). P codes ÷ (P + A + C) codes, so a prompt coded P
 // and C counts as one P and one C, and NA codes are left out, as in DL-074.
-import type { IcapCounts } from "@/lib/admin/icap-counts";
+// Or the share of prompts with at least one P code out of every student prompt,
+// which does not depend on how reliably A and C are coded (DL-099).
 import {
   pairedChange,
   shareStatistics,
   type PairedChange,
   type ShareStatistics,
-  type StudentCodes,
+  type StudentCounts,
   type StudentPair,
 } from "@/lib/admin/passive-statistics";
 import {
@@ -15,26 +16,30 @@ import {
   type StudentDevelopment,
 } from "@/lib/admin/student-development";
 
+export type PassiveMeasure = "codes" | "prompts";
 // Mean: each student's share first, then their average, so every student weighs
-// the same. Pooled: all P codes over all codes, so students who prompt more weigh
-// more.
+// the same. Pooled: the whole group's P codes over all its codes, or its prompts
+// with a P code over all its prompts, so students who prompt more weigh more.
 export type PassiveAggregation = "mean" | "pooled";
 // All students with AI coding in the period, or only those with AI coding in all
 // four lessons, so that every figure rests on the same students.
 export type PassiveStudents = "all" | "allFour";
 
 export type PassiveFigure = {
-  // Null when no student has a P, A or C code in the period.
+  // Null when no student has a share in the period.
   share: number | null;
   students: number;
-  codes: number;
+  // The share's parts summed over the students: P codes of P + A + C codes, or
+  // prompts with a P code of all prompts.
+  passive: number;
+  total: number;
   // Prompts with at least one P, A or C code; one prompt can carry several codes.
-  prompts: number;
+  codedPrompts: number;
   // Each included student's own share, for the dots in the chart.
   studentShares: number[];
-  // Each included student's P and P + A + C codes, without participant codes, for
-  // the LaTeX scatter plot (DL-092).
-  studentCodes: StudentCodes[];
+  // Each included student's counts, without participant codes, for the LaTeX
+  // scatter plot (DL-092).
+  studentCounts: StudentCounts[];
 };
 
 export type PassiveShare = {
@@ -45,14 +50,14 @@ export type PassiveShare = {
   post: PassiveFigure;
   // Post minus pre; null when either is missing.
   change: number | null;
-  // Each student with codes both pre and post, without participant codes, for the
-  // LaTeX scatter plot of pre and post (DL-093).
-  pairedCodes: StudentPair[];
+  // Each student with a share both pre and post, without participant codes, for
+  // the LaTeX scatter plot of pre and post (DL-093).
+  pairedCounts: StudentPair[];
   // For reporting the pre and post figures (DL-091).
   statistics: {
     pre: ShareStatistics;
     post: ShareStatistics;
-    // Each student against themself, so only students with codes in both.
+    // Each student against themself, so only students with a share in both.
     change: PairedChange;
   };
 };
@@ -62,6 +67,7 @@ export const POST_LESSONS = [3, 4] as const;
 
 export function passiveShare(
   students: readonly StudentDevelopment[],
+  measure: PassiveMeasure,
   aggregation: PassiveAggregation,
   selection: PassiveStudents,
 ): PassiveShare {
@@ -71,9 +77,11 @@ export function passiveShare(
           student.lessons.AI.every((lesson) => lesson.state === "coded"),
         )
       : students;
+  const period = (lessons: readonly number[]) =>
+    periodCounts(included, lessons, measure);
 
-  const preStudents = periodCodes(included, PRE_LESSONS);
-  const postStudents = periodCodes(included, POST_LESSONS);
+  const preStudents = period(PRE_LESSONS);
+  const postStudents = period(POST_LESSONS);
   const pre = figure(preStudents, aggregation);
   const post = figure(postStudents, aggregation);
   const postByStudent = new Map(
@@ -85,13 +93,13 @@ export function passiveShare(
   });
   return {
     lessons: [1, 2, 3, 4].map((lesson) =>
-      figure(periodCodes(included, [lesson]), aggregation),
+      figure(period([lesson]), aggregation),
     ),
     pre,
     post,
     change:
       pre.share === null || post.share === null ? null : post.share - pre.share,
-    pairedCodes: pairs.map(({ pre, post }) => ({
+    pairedCounts: pairs.map(({ pre, post }) => ({
       pre: { passive: pre.passive, total: pre.total },
       post: { passive: post.passive, total: post.total },
     })),
@@ -103,46 +111,55 @@ export function passiveShare(
   };
 }
 
-type PeriodCodes = StudentCodes & { participantCode: string; prompts: number };
+type PeriodCounts = StudentCounts & {
+  participantCode: string;
+  codedPrompts: number;
+};
 
-// Each student's codes from every lesson of the period, pooled before their share
+// Each student's counts from every lesson of the period, pooled before their share
 // is taken; a student with coding in only one of the lessons still counts.
-// Students with no P, A or C code in the period are left out.
-function periodCodes(
+// Students with nothing to take a share of are left out: for codes, those with no
+// P, A or C code in the period; for prompts, those without AI coding in it.
+function periodCounts(
   students: readonly StudentDevelopment[],
   lessons: readonly number[],
-): PeriodCodes[] {
+  measure: PassiveMeasure,
+): PeriodCounts[] {
   return students.flatMap((student) => {
-    const counts: IcapCounts = { P: 0, A: 0, C: 0 };
-    let prompts = 0;
+    let passive = 0;
+    let total = 0;
+    let codedPrompts = 0;
     for (const lesson of lessons) {
       const coded = student.lessons.AI[lesson - 1];
       if (coded?.state !== "coded") continue;
-      counts.P += coded.counts.P;
-      counts.A += coded.counts.A;
-      counts.C += coded.counts.C;
-      prompts += coded.codedPrompts;
+      if (measure === "codes") {
+        passive += coded.counts.P;
+        total += totalCodes(coded.counts);
+      } else {
+        passive += coded.passivePrompts;
+        total += coded.prompts;
+      }
+      codedPrompts += coded.codedPrompts;
     }
-    const total = totalCodes(counts);
     return total === 0
       ? []
       : [
           {
             participantCode: student.participantCode,
-            passive: counts.P,
+            passive,
             total,
-            prompts,
+            codedPrompts,
           },
         ];
   });
 }
 
 function figure(
-  perStudent: readonly PeriodCodes[],
+  perStudent: readonly PeriodCounts[],
   aggregation: PassiveAggregation,
 ): PassiveFigure {
-  const codes = perStudent.reduce((sum, student) => sum + student.total, 0);
-  const prompts = perStudent.reduce((sum, student) => sum + student.prompts, 0);
+  const passive = sum(perStudent.map((student) => student.passive));
+  const total = sum(perStudent.map((student) => student.total));
   const studentShares = perStudent.map(
     (student) => student.passive / student.total,
   );
@@ -150,16 +167,20 @@ function figure(
   if (perStudent.length > 0) {
     share =
       aggregation === "mean"
-        ? studentShares.reduce((sum, value) => sum + value, 0) /
-          studentShares.length
-        : perStudent.reduce((sum, student) => sum + student.passive, 0) / codes;
+        ? sum(studentShares) / studentShares.length
+        : passive / total;
   }
   return {
     share,
     students: perStudent.length,
-    codes,
-    prompts,
+    passive,
+    total,
+    codedPrompts: sum(perStudent.map((student) => student.codedPrompts)),
     studentShares,
-    studentCodes: perStudent.map(({ passive, total }) => ({ passive, total })),
+    studentCounts: perStudent.map(({ passive, total }) => ({ passive, total })),
   };
+}
+
+function sum(values: readonly number[]): number {
+  return values.reduce((total, value) => total + value, 0);
 }

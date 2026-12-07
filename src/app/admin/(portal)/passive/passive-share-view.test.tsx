@@ -13,16 +13,23 @@ import type {
   StudentDevelopment,
 } from "@/lib/admin/student-development";
 
-// Unless given, every code is taken to sit on a prompt of its own.
+// Unless given, every code is taken to sit on a prompt of its own, and every
+// prompt to have a P, A or C code.
 const coded = (
   P: number,
   A: number,
   C: number,
-  codedPrompts = P + A + C,
+  {
+    codedPrompts = P + A + C,
+    passivePrompts = P,
+    prompts = codedPrompts,
+  }: { codedPrompts?: number; passivePrompts?: number; prompts?: number } = {},
 ): DevelopmentLesson => ({
   state: "coded",
   counts: { P, A, C },
   codedPrompts,
+  passivePrompts,
+  prompts,
 });
 const none: DevelopmentLesson = { state: "noTranscript" };
 
@@ -298,5 +305,118 @@ describe("PassiveShareView", () => {
       ].join("\n"),
     );
     expect(latex).toContain("% n = 2: all students with P, A or C codes both");
+  });
+
+  describe("the share of prompts with a P code", () => {
+    const promptStudents = [
+      // Pre 11 of 22 prompts, post 6 of 22.
+      student("1", [
+        coded(8, 2, 0, { passivePrompts: 6, prompts: 12 }),
+        coded(6, 2, 2, { passivePrompts: 5, prompts: 10 }),
+        coded(4, 4, 2, { passivePrompts: 4, prompts: 12 }),
+        coded(2, 4, 4, { passivePrompts: 2, prompts: 10 }),
+      ]),
+      // Only NA in lesson 1, so it counts here but not among the codes.
+      student("2", [
+        coded(0, 0, 0, { prompts: 4 }),
+        none,
+        coded(0, 1, 1, { prompts: 2 }),
+        none,
+      ]),
+    ];
+    const table = "Andel promptar med P per lektion";
+
+    function showPrompts() {
+      render(<PassiveShareView students={promptStudents} />);
+      fireEvent.click(
+        screen.getByRole("button", { name: "Andel promptar med P" }),
+      );
+    }
+
+    test("counts every prompt, NA-only and uncoded ones too", () => {
+      showPrompts();
+
+      // Pre: 50 % and 0 %; post: 27,3 % and 0 %.
+      expect(text(tile("Pre-interaktion"))).toContain("25,0 %");
+      expect(text(tile("Pre-interaktion"))).toContain("2 elever · 26 promptar");
+      expect(text(tile("Post-interaktion"))).toContain("13,6 %");
+      expect(text(tile("Förändring"))).toContain("−11,4 p.e.");
+      expect(cells("Andel passivt", table)).toEqual([
+        "25,0 %",
+        "50,0 %",
+        "16,7 %",
+        "20,0 %",
+        "25,0 %",
+        "13,6 %",
+      ]);
+      expect(cells("Elever", table)).toEqual(["2", "1", "2", "1", "2", "2"]);
+      expect(cells("Promptar med P", table)).toEqual([
+        "6",
+        "5",
+        "4",
+        "2",
+        "11",
+        "6",
+      ]);
+      expect(cells("Alla promptar", table)).toEqual([
+        "16",
+        "10",
+        "14",
+        "10",
+        "26",
+        "24",
+      ]);
+      expect(screen.getByText(/beror inte på A- och C-koderna/)).toBeTruthy();
+      expect(
+        screen.getByText(/n är antalet elever med AI-kodning i lektionen/),
+      ).toBeTruthy();
+      expect(
+        screen
+          .getByRole("button", { name: "Andel promptar med P" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+    });
+
+    test("pools all prompts and gives the statistics for them", () => {
+      showPrompts();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Alla promptar sammanslagna" }),
+      );
+
+      // 11 of 26 and 6 of 24.
+      expect(statistics("Andel passivt")).toEqual(["42,3 %", "25,0 %"]);
+      expect(statistics("Elever (n)")).toEqual(["2", "2"]);
+      expect(
+        screen.getByText(/en elevs promptar inte är oberoende/),
+      ).toBeTruthy();
+      expect(
+        screen.getByText(/som har AI-kodning både pre och post/),
+      ).toBeTruthy();
+      expect(figure("Elever")).toContain("1 ned · 1 lika · 0 upp");
+    });
+
+    test("copies LaTeX scatter plots of prompts", async () => {
+      const writeText = stubClipboard();
+      showPrompts();
+
+      fireEvent.click(screen.getByRole("button", COPY));
+      fireEvent.click(screen.getByRole("button", COPY_PAIRED));
+
+      await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+      const [pre, paired] = writeText.mock.calls.map(
+        (call) => call[0] as string,
+      );
+      expect(pre).toContain(
+        [
+          String.raw`      prompts passive share \\`,
+          String.raw`      4 0 0.00 \\`,
+          String.raw`      22 11 50.00 \\`,
+        ].join("\n"),
+      );
+      expect(paired).toContain(String.raw`    22 11 50.00 22 6 27.27 \\`);
+      expect(paired).toContain(
+        String.raw`\label{fig:passive-prompts-pre-post}`,
+      );
+    });
   });
 });
