@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 
 const LINKS = [
   { href: "/admin/overview", label: "Översikt" },
-  { href: "/admin/agreement", label: "Överensstämmelse" },
+  { href: "/admin/agreement", label: "Överensstämmelse α" },
+  { href: "/admin/kappa", label: "Överensstämmelse κ" },
   { href: "/admin/development", label: "Utveckling" },
   { href: "/admin/passive", label: "Andel passivt" },
 ];
@@ -14,7 +15,10 @@ export function PortalNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Forskarportalen" className="flex items-center gap-1">
+    <nav
+      aria-label="Forskarportalen"
+      className="flex flex-wrap items-center gap-1"
+    >
       {LINKS.map((link) => (
         <Link
           key={link.href}

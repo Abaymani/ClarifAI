@@ -396,9 +396,15 @@ const shortfallSchema = z
   .object({ reliable: z.number(), tentative: z.number() })
   .nullable()
   .optional();
+// Optional: results stored before DL-095 have no kappa.
+const kappaEstimateSchema = z.object({
+  value: z.number().nullable(),
+  interval: boundsSchema.nullable(),
+});
 const categorySchema = z.object({
   category: z.string(),
   alpha: z.number().nullable(),
+  kappa: z.number().nullable().optional(),
   interval: intervalSchema,
   q: shortfallSchema,
   both: z.number(),
@@ -439,6 +445,17 @@ const coderAgreementSchema: z.ZodType<CoderAgreement> = z.object({
           levels: setSchema,
           perCode: z.array(categorySchema),
           perLevel: z.array(categorySchema),
+          kappa: z
+            .array(
+              z.object({
+                minUses: z.number(),
+                codes: z.number(),
+                plain: kappaEstimateSchema,
+                weighted: kappaEstimateSchema,
+                pooled: kappaEstimateSchema,
+              }),
+            )
+            .optional(),
           versusResearchers: z
             .object({ codes: differenceSchema, levels: differenceSchema })
             .optional(),

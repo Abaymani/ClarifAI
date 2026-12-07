@@ -10,6 +10,12 @@ import {
   shareBelow,
   type Interval,
 } from "@/lib/admin/bootstrap";
+import {
+  cohenKappa,
+  prefixSummaries,
+  uses,
+  type CodeTable,
+} from "@/lib/admin/cohen-kappa";
 import { promptCodeLevels, type IcapLevel } from "@/lib/admin/icap-counts";
 import {
   ALPHA_MINIMUMS,
@@ -53,6 +59,8 @@ export type CategoryAgreement = {
   // Only for ICAP levels; codes are mostly too rare for a useful interval.
   interval?: Interval | null;
   q?: AlphaShortfall | null;
+  // Only for codes: Cohen's kappa, for the κ page (DL-095).
+  kappa?: number | null;
   both: number;
   onlyFirst: number;
   onlySecond: number;
@@ -70,6 +78,19 @@ export type SetAgreement = {
 
 export type Difference = { estimate: number; interval: Interval | null };
 
+// Cohen's kappa summed up over the codes used at least `minUses` times, a use being
+// a prompt where at least one coder gave the code (DL-095). There is one entry per
+// distinct number of uses, ascending; a minimum between two entries selects the
+// same codes as the higher one. Results stored before then have none.
+export type KappaEstimate = { value: number | null; interval: Interval | null };
+export type KappaByMinimum = {
+  minUses: number;
+  codes: number;
+  plain: KappaEstimate;
+  weighted: KappaEstimate;
+  pooled: KappaEstimate;
+};
+
 export type PairAgreement = {
   pair: CoderPair;
   transcripts: number;
@@ -81,6 +102,7 @@ export type PairAgreement = {
   levels: SetAgreement;
   perCode: CategoryAgreement[];
   perLevel: CategoryAgreement[];
+  kappa?: KappaByMinimum[];
   // For the AI's pairs on the transcripts all three coded: their alpha minus
   // Armin–Frida's, null where either is undefined.
   versusResearchers?: { codes: Difference | null; levels: Difference | null };
@@ -380,18 +402,30 @@ function comparePairs(
         ...uncertainty(levelsDraws),
         ...setCounts(levelsA, levelsB),
       },
-      perCode: comparedCodes.map((code) =>
-        categoryAgreement(
+      perCode: comparedCodes.map((code) => {
+        const agreement = categoryAgreement(
           code,
           a,
           b,
           krippendorffAlpha([flags(a, code), flags(b, code)]),
-        ),
-      ),
+        );
+        return {
+          ...agreement,
+          kappa: cohenKappa({
+            ...agreement,
+            neither:
+              a.length -
+              agreement.both -
+              agreement.onlyFirst -
+              agreement.onlySecond,
+          }),
+        };
+      }),
       perLevel: LEVELS.map((level, k) => ({
         ...categoryAgreement(level, levelsA, levelsB, levelAlphas[k]),
         ...uncertainty(levelDraws[k]),
       })),
+      kappa: kappaByMinimum(shared, first, second, comparedCodes, seed + 4 + p),
       ...(together && first === "AI"
         ? {
             versusResearchers: {
@@ -410,6 +444,138 @@ function comparePairs(
         : {}),
     };
   });
+}
+
+// Kappa per code is a sum of per-transcript 2 × 2 tables, so a draw only reweights
+// them. The codes in each summary are chosen on all the pair's transcripts and
+// stay the same in every draw; a code that a draw leaves unused has no kappa there
+// and drops out of that draw's means.
+function kappaByMinimum(
+  shared: CodedTranscript[],
+  first: Coder,
+  second: Coder,
+  comparedCodes: readonly string[],
+  seed: number,
+): KappaByMinimum[] {
+  const perTranscript = shared.map((transcript) =>
+    comparedCodes.map((code) =>
+      codeTable(
+        transcript.codeSets[first]!,
+        transcript.codeSets[second]!,
+        code,
+      ),
+    ),
+  );
+  const totals = comparedCodes.map((_, c) =>
+    sumTables(perTranscript.map((row) => row[c])),
+  );
+
+  // Most used first, so each minimum selects a prefix; it ends after the last
+  // code with that many uses.
+  const order = comparedCodes
+    .map((_, c) => c)
+    .filter((c) => uses(totals[c]) > 0)
+    .sort((x, y) => uses(totals[y]) - uses(totals[x]));
+  const ends = order.flatMap((c, i) =>
+    i === order.length - 1 || uses(totals[order[i + 1]]) !== uses(totals[c])
+      ? [i + 1]
+      : [],
+  );
+  const estimates = prefixSummaries(
+    order.map((c) => totals[c]),
+    ends,
+  );
+
+  // A draw adds up thousands of small tables. Most codes are absent from most
+  // transcripts, so only the codes a transcript uses are kept, as flat numbers:
+  // position in `order`, both, only first, only second. Neither follows from the
+  // number of prompts.
+  const position = new Map(order.map((c, i) => [c, i]));
+  const sparse = perTranscript.map((row) => {
+    const entries: number[] = [];
+    row.forEach((table, c) => {
+      const i = position.get(c);
+      if (i === undefined || uses(table) === 0) return;
+      entries.push(i, table.both, table.onlyFirst, table.onlySecond);
+    });
+    return Float64Array.from(entries);
+  });
+  const prompts = shared.map(
+    (transcript) => transcript.codeSets[first]!.length,
+  );
+  const draws = bootstrapDraws(
+    shared.length,
+    (weights) => {
+      const sum = new Float64Array(order.length * 3);
+      let drawnPrompts = 0;
+      sparse.forEach((entries, t) => {
+        const weight = weights[t];
+        if (weight === 0) return;
+        drawnPrompts += weight * prompts[t];
+        for (let k = 0; k < entries.length; k += 4) {
+          const at = 3 * entries[k];
+          sum[at] += weight * entries[k + 1];
+          sum[at + 1] += weight * entries[k + 2];
+          sum[at + 2] += weight * entries[k + 3];
+        }
+      });
+      const tables = order.map((_, i) => ({
+        both: sum[3 * i],
+        onlyFirst: sum[3 * i + 1],
+        onlySecond: sum[3 * i + 2],
+        neither: drawnPrompts - sum[3 * i] - sum[3 * i + 1] - sum[3 * i + 2],
+      }));
+      return prefixSummaries(tables, ends).flatMap(
+        ({ plain, weighted, pooled }) => [plain, weighted, pooled],
+      );
+    },
+    { resamples: BOOTSTRAP.resamples, seed },
+  );
+
+  return ends
+    .map((end, k) => ({
+      minUses: uses(totals[order[end - 1]]),
+      codes: end,
+      plain: { value: estimates[k].plain, interval: intervalOf(draws[3 * k]) },
+      weighted: {
+        value: estimates[k].weighted,
+        interval: intervalOf(draws[3 * k + 1]),
+      },
+      pooled: {
+        value: estimates[k].pooled,
+        interval: intervalOf(draws[3 * k + 2]),
+      },
+    }))
+    .reverse();
+}
+
+function sumTables(tables: readonly CodeTable[]): CodeTable {
+  return tables.reduce(
+    (sum, table) => ({
+      both: sum.both + table.both,
+      onlyFirst: sum.onlyFirst + table.onlyFirst,
+      onlySecond: sum.onlySecond + table.onlySecond,
+      neither: sum.neither + table.neither,
+    }),
+    { both: 0, onlyFirst: 0, onlySecond: 0, neither: 0 },
+  );
+}
+
+function codeTable(
+  first: string[][],
+  second: string[][],
+  code: string,
+): CodeTable {
+  const table = { both: 0, onlyFirst: 0, onlySecond: 0, neither: 0 };
+  first.forEach((set, i) => {
+    const inFirst = set.includes(code);
+    const inSecond = second[i].includes(code);
+    if (inFirst && inSecond) table.both += 1;
+    else if (inFirst) table.onlyFirst += 1;
+    else if (inSecond) table.onlySecond += 1;
+    else table.neither += 1;
+  });
+  return table;
 }
 
 function pairInputs(

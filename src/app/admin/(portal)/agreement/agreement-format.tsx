@@ -5,6 +5,7 @@ import type {
   Difference,
   Interval,
 } from "@/lib/admin/coder-agreement";
+import { landisKoch, type LandisKochBand } from "@/lib/admin/cohen-kappa";
 import type { IcapLevel } from "@/lib/admin/icap-counts";
 import { ALPHA_MINIMUMS } from "@/lib/admin/krippendorff-alpha";
 import { researcherName } from "@/lib/admin/researchers";
@@ -43,6 +44,53 @@ export function pairName(pair: CoderPair): string {
 
 export function formatAlpha(value: number | null): string {
   return value === null ? "–" : ALPHA.format(value);
+}
+
+// Kappa is shown like alpha, with two decimals.
+export const formatKappa = formatAlpha;
+
+// Landis and Koch's (1977) bands, with their English names so they can be found in
+// the literature (DL-095).
+export const LANDIS_KOCH: {
+  band: LandisKochBand;
+  range: string;
+  name: string;
+  english: string;
+}[] = [
+  {
+    band: "poor",
+    range: "under 0,00",
+    name: "Sämre än slumpen",
+    english: "poor",
+  },
+  { band: "slight", range: "0,00–0,20", name: "Obetydlig", english: "slight" },
+  { band: "fair", range: "0,21–0,40", name: "Någorlunda", english: "fair" },
+  {
+    band: "moderate",
+    range: "0,41–0,60",
+    name: "Måttlig",
+    english: "moderate",
+  },
+  {
+    band: "substantial",
+    range: "0,61–0,80",
+    name: "Betydande",
+    english: "substantial",
+  },
+  {
+    band: "almostPerfect",
+    range: "0,81–1,00",
+    name: "Nästan perfekt",
+    english: "almost perfect",
+  },
+];
+
+// Such as "Måttlig (moderate)".
+export function landisKochName(value: number): string {
+  const { name, english } = LANDIS_KOCH.find(
+    (entry) => entry.band === landisKoch(value),
+  )!;
+  return `${name} (${english})`;
 }
 
 // "till" rather than a dash when a bound is negative, so the minus sign can't be

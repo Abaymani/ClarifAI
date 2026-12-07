@@ -31,6 +31,7 @@ export async function runCoderAgreementAction(): Promise<
   try {
     await runCoderAgreement(researcher.id);
     revalidatePath("/admin/agreement");
+    revalidatePath("/admin/kappa");
     return { ok: true };
   } catch (error) {
     console.error(

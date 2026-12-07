@@ -134,11 +134,46 @@ describe("calculateCoderAgreement", () => {
       secondTotal: 2,
     });
     expect(pair.perCode).toEqual([
-      { category: "P1", alpha: 1, both: 2, onlyFirst: 0, onlySecond: 0 },
-      { category: "P2", alpha: null, both: 0, onlyFirst: 0, onlySecond: 0 },
-      { category: "A2", alpha: 0, both: 0, onlyFirst: 1, onlySecond: 0 },
-      { category: "C3", alpha: 0, both: 0, onlyFirst: 1, onlySecond: 0 },
-      { category: "C10", alpha: null, both: 0, onlyFirst: 0, onlySecond: 0 },
+      {
+        category: "P1",
+        alpha: 1,
+        kappa: 1,
+        both: 2,
+        onlyFirst: 0,
+        onlySecond: 0,
+      },
+      {
+        category: "P2",
+        alpha: null,
+        kappa: null,
+        both: 0,
+        onlyFirst: 0,
+        onlySecond: 0,
+      },
+      {
+        category: "A2",
+        alpha: 0,
+        kappa: 0,
+        both: 0,
+        onlyFirst: 1,
+        onlySecond: 0,
+      },
+      {
+        category: "C3",
+        alpha: 0,
+        kappa: 0,
+        both: 0,
+        onlyFirst: 1,
+        onlySecond: 0,
+      },
+      {
+        category: "C10",
+        alpha: null,
+        kappa: null,
+        both: 0,
+        onlyFirst: 0,
+        onlySecond: 0,
+      },
     ]);
     // P1 + A2 and P1 differ on the levels the same way the codes do.
     expect(pair.levels.alpha).toBeCloseTo(4 / 9, 12);
@@ -358,6 +393,46 @@ describe("calculateCoderAgreement", () => {
     );
     expect(agreement.bootstrap).toEqual({ resamples: 2000, seed: 76 });
     expect(calculateCoderAgreement(sessions, framework)).toEqual(agreement);
+  });
+
+  test("sums up kappa per code for every minimum number of uses", () => {
+    const agreement = calculateCoderAgreement(randomSessions(12), framework);
+    const pair = pairOf(agreement, "R1-R2");
+    const usesOf = (code: {
+      both: number;
+      onlyFirst: number;
+      onlySecond: number;
+    }) => code.both + code.onlyFirst + code.onlySecond;
+    const used = pair.perCode.filter((code) => usesOf(code) > 0);
+    const entries = pair.kappa!;
+
+    expect(entries.map((entry) => entry.minUses)).toEqual(
+      [...new Set(used.map(usesOf))].sort((x, y) => x - y),
+    );
+    for (const entry of entries) {
+      const included = used.filter((code) => usesOf(code) >= entry.minUses);
+      const kappas = included
+        .map((code) => code.kappa)
+        .filter(
+          (kappa): kappa is number => kappa !== null && kappa !== undefined,
+        );
+      expect(entry.codes).toBe(included.length);
+      expect(entry.plain.value).toBeCloseTo(
+        kappas.reduce((sum, kappa) => sum + kappa, 0) / kappas.length,
+        12,
+      );
+    }
+    // The lowest minimum takes every used code, and its means have intervals.
+    expect(entries[0].codes).toBe(used.length);
+    for (const summary of [
+      entries[0].plain,
+      entries[0].weighted,
+      entries[0].pooled,
+    ]) {
+      const [low, high] = summary.interval!;
+      expect(low).toBeLessThanOrEqual(summary.value!);
+      expect(high).toBeGreaterThanOrEqual(summary.value!);
+    }
   });
 
   test("gives Krippendorff's q from the same draws as the interval", () => {

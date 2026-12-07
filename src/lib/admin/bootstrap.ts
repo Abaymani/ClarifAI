@@ -48,8 +48,9 @@ export function percentileInterval(
   values: readonly number[],
   level = 0.95,
 ): Interval {
+  const sorted = Float64Array.from(values).sort();
   const tail = (1 - level) / 2;
-  return [quantile(values, tail), quantile(values, 1 - tail)];
+  return [sortedQuantile(sorted, tail), sortedQuantile(sorted, 1 - tail)];
 }
 
 // Krippendorff's q: how likely alpha is to fall short of a minimum, as the share
@@ -60,7 +61,10 @@ export function shareBelow(values: readonly number[], minimum: number): number {
 
 // Linear interpolation between the closest ranks, as R's and NumPy's defaults do.
 export function quantile(values: readonly number[], p: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  return sortedQuantile(Float64Array.from(values).sort(), p);
+}
+
+function sortedQuantile(sorted: Float64Array, p: number): number {
   const position = p * (sorted.length - 1);
   const below = Math.floor(position);
   const above = Math.min(below + 1, sorted.length - 1);

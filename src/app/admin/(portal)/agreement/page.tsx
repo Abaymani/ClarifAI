@@ -42,7 +42,7 @@ export default async function AdminAgreementPage() {
     <main className="mx-auto flex w-full max-w-[96rem] flex-1 flex-col gap-6 p-5 lg:p-8">
       <div>
         <h1 className="font-heading text-3xl font-semibold">
-          Överensstämmelse
+          Överensstämmelse α
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           Hur väl Armin, Frida och AI:n är överens om promptkoderna, mätt med

@@ -133,6 +133,7 @@ describe("applyFrameworkChanges", () => {
     expect(aiArmin?.perCode.find((code) => code.category === "P1+A2")).toEqual({
       category: "P1+A2",
       alpha: expect.any(Number),
+      kappa: 1,
       both: 1,
       onlyFirst: 0,
       onlySecond: 0,
