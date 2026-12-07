@@ -432,6 +432,7 @@ const setSchema = z.object({
 });
 const coderAgreementSchema: z.ZodType<CoderAgreement> = z.object({
   bootstrap: z.object({ resamples: z.number(), seed: z.number() }).optional(),
+  pooledKappa: z.literal("deVries2008").optional(),
   transcripts: z.array(
     z.object({
       sessionId: z.string(),

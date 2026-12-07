@@ -34,6 +34,32 @@ describe("cohenKappa", () => {
   });
 });
 
+// De Vries et al. (2008): average each code's observed and chance agreement, then
+// put the averages into kappa's formula.
+function deVries(
+  tables: {
+    both: number;
+    onlyFirst: number;
+    onlySecond: number;
+    neither: number;
+  }[],
+) {
+  const parts = tables.map((table) => {
+    const n = table.both + table.onlyFirst + table.onlySecond + table.neither;
+    const first = (table.both + table.onlyFirst) / n;
+    const second = (table.both + table.onlySecond) / n;
+    return {
+      observed: (table.both + table.neither) / n,
+      expected: first * second + (1 - first) * (1 - second),
+    };
+  });
+  const observed =
+    parts.reduce((sum, part) => sum + part.observed, 0) / parts.length;
+  const expected =
+    parts.reduce((sum, part) => sum + part.expected, 0) / parts.length;
+  return { value: (observed - expected) / (1 - expected), parts };
+}
+
 describe("prefixSummaries", () => {
   const tables = [
     { both: 8, onlyFirst: 1, onlySecond: 1, neither: 30 },
@@ -47,24 +73,45 @@ describe("prefixSummaries", () => {
 
     expect(two.plain).toBeCloseTo((kappas[0] + kappas[1]) / 2, 12);
     expect(two.weighted).toBeCloseTo((10 * kappas[0] + 5 * kappas[1]) / 15, 12);
-    expect(two.pooled).toBeCloseTo(
-      cohenKappa({ both: 11, onlyFirst: 3, onlySecond: 1, neither: 65 })!,
-      12,
-    );
+    expect(two.pooled).toBeCloseTo(deVries(tables.slice(0, 2)).value, 12);
+    expect(three.pooled).toBeCloseTo(deVries(tables).value, 12);
     expect(three.plain).toBeCloseTo(
       (kappas[0] + kappas[1] + kappas[2]) / 3,
       12,
     );
   });
 
-  test("leaves codes without a kappa out of the means but not the pool", () => {
+  test("leaves codes without a kappa out of all three summaries", () => {
     const unused = { both: 0, onlyFirst: 0, onlySecond: 0, neither: 40 };
-    const [summary] = prefixSummaries([tables[0], unused], [2]);
+    const everywhere = { both: 40, onlyFirst: 0, onlySecond: 0, neither: 0 };
+    const [summary] = prefixSummaries([tables[0], unused, everywhere], [3]);
 
     expect(summary.plain).toBeCloseTo(cohenKappa(tables[0])!, 12);
     expect(summary.weighted).toBeCloseTo(cohenKappa(tables[0])!, 12);
-    expect(summary.pooled).toBeCloseTo(
-      cohenKappa({ both: 8, onlyFirst: 1, onlySecond: 1, neither: 70 })!,
+    // Such a code agrees fully, by chance too, so it adds nothing to the pool.
+    expect(summary.pooled).toBeCloseTo(cohenKappa(tables[0])!, 12);
+    expect(prefixSummaries([unused], [1])[0]).toEqual({
+      plain: null,
+      weighted: null,
+      pooled: null,
+    });
+  });
+
+  test("pools as De Vries et al. (2008): a mean weighted by 1 minus chance agreement", () => {
+    // The worked example: P1 20/5/10/65 (kappa 0.625) and P2 8/1/1/90.
+    const example = [
+      { both: 20, onlyFirst: 5, onlySecond: 10, neither: 65 },
+      { both: 8, onlyFirst: 1, onlySecond: 1, neither: 90 },
+    ];
+    const [summary] = prefixSummaries(example, [2]);
+    expect(summary.pooled).toBeCloseTo((0.915 - 0.7181) / (1 - 0.7181), 12);
+
+    const { parts } = deVries(tables);
+    const kappas = tables.map((table) => cohenKappa(table)!);
+    const weights = parts.map((part) => 1 - part.expected);
+    expect(prefixSummaries(tables, [3])[0].pooled).toBeCloseTo(
+      kappas.reduce((sum, kappa, i) => sum + weights[i] * kappa, 0) /
+        weights.reduce((sum, w) => sum + w, 0),
       12,
     );
   });

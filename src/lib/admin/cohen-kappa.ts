@@ -14,18 +14,28 @@ export type KappaSummary = {
   pooled: number | null;
 };
 
-// Null when kappa is undefined: no prompts, or both coders answered the same way
-// on every prompt, so there is nothing to agree about beyond chance.
-export function cohenKappa(table: CodeTable): number | null {
+// Observed and chance agreement, the two parts kappa is made of. Null for a
+// table without prompts.
+function agreement(
+  table: CodeTable,
+): { observed: number; expected: number } | null {
   const prompts =
     table.both + table.onlyFirst + table.onlySecond + table.neither;
   if (prompts === 0) return null;
-  const observed = (table.both + table.neither) / prompts;
   const first = (table.both + table.onlyFirst) / prompts;
   const second = (table.both + table.onlySecond) / prompts;
-  const expected = first * second + (1 - first) * (1 - second);
-  if (expected === 1) return null;
-  return (observed - expected) / (1 - expected);
+  return {
+    observed: (table.both + table.neither) / prompts,
+    expected: first * second + (1 - first) * (1 - second),
+  };
+}
+
+// Null when kappa is undefined: no prompts, or both coders answered the same way
+// on every prompt, so there is nothing to agree about beyond chance.
+export function cohenKappa(table: CodeTable): number | null {
+  const parts = agreement(table);
+  if (!parts || parts.expected === 1) return null;
+  return (parts.observed - parts.expected) / (1 - parts.expected);
 }
 
 // A code's uses: the prompts where at least one coder gave it.
@@ -37,23 +47,24 @@ export function uses(
 
 // The summaries of the first `end` codes, for every `end` in `ends` (ascending).
 // Plain: each code's kappa counts once. Weighted: each counts as often as the code
-// was used. Pooled: one kappa from all the codes' tables added together. A code
-// whose kappa is undefined is left out of both means.
+// was used. A code whose kappa is undefined is left out of both means.
+// Pooled, as De Vries et al. (2008) define it: each code's observed and chance
+// agreement, averaged over the codes and put into kappa's formula (DL-098). That
+// is a mean of the codes' kappas weighted by 1 minus their chance agreement, so a
+// code whose kappa is undefined weighs nothing there either.
 export function prefixSummaries(
   tables: readonly CodeTable[],
   ends: readonly number[],
 ): KappaSummary[] {
   const summaries: KappaSummary[] = [];
-  const pooled: CodeTable = {
-    both: 0,
-    onlyFirst: 0,
-    onlySecond: 0,
-    neither: 0,
-  };
   let count = 0;
   let sum = 0;
   let weight = 0;
   let weightedSum = 0;
+  // Sums rather than averages over the codes: the number of codes cancels out.
+  let observed = 0;
+  let expected = 0;
+  let withPrompts = 0;
   let next = 0;
   tables.forEach((table, i) => {
     const kappa = cohenKappa(table);
@@ -63,15 +74,19 @@ export function prefixSummaries(
       weight += uses(table);
       weightedSum += uses(table) * kappa;
     }
-    pooled.both += table.both;
-    pooled.onlyFirst += table.onlyFirst;
-    pooled.onlySecond += table.onlySecond;
-    pooled.neither += table.neither;
+    const parts = agreement(table);
+    if (parts) {
+      observed += parts.observed;
+      expected += parts.expected;
+      withPrompts += 1;
+    }
     while (next < ends.length && ends[next] === i + 1) {
       summaries.push({
         plain: count > 0 ? sum / count : null,
         weighted: weight > 0 ? weightedSum / weight : null,
-        pooled: cohenKappa(pooled),
+        // Some code has a kappa exactly when some chance agreement is below 1.
+        pooled:
+          count > 0 ? (observed - expected) / (withPrompts - expected) : null,
       });
       next += 1;
     }

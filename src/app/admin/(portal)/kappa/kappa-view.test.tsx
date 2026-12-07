@@ -355,6 +355,18 @@ describe("KappaView", () => {
     ).toBeNull();
   });
 
+  test("asks for a new run when the stored pooled kappa is the older kind", () => {
+    // As stored before DL-098, which pooled the codes' tables.
+    renderView({ ...twelve, pooledKappa: undefined });
+
+    expect(
+      screen.getByText(/poolade κ är beräknat på ett äldre sätt; beräkna igen/),
+    ).toBeTruthy();
+
+    renderView(twelve);
+    expect(screen.getAllByText(/poolade κ är beräknat/)).toHaveLength(1);
+  });
+
   test("lists Landis and Koch's bands", () => {
     renderView();
     const scale = within(
