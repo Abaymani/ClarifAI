@@ -9,6 +9,7 @@ import {
 import type {
   PassiveAggregation,
   PassiveFigure,
+  PassiveMeasure,
   PassiveShare,
   PassiveStudents,
 } from "@/lib/admin/passive-share";
@@ -40,17 +41,46 @@ const RANK = new Intl.NumberFormat("sv-SE", { maximumFractionDigits: 1 });
 
 const DASH = "–";
 
+const MEASURES: Record<
+  PassiveMeasure,
+  {
+    counted: string;
+    perStudent: string;
+    pooled: string;
+    share: string;
+    count: string;
+  }
+> = {
+  codes: {
+    counted: "koder",
+    perStudent: "P-, A- eller C-koder",
+    pooled: "koderna",
+    share: "andel passivt",
+    count: "P-, A- och C-koder",
+  },
+  prompts: {
+    counted: "promptar",
+    perStudent: "AI-kodning",
+    pooled: "promptarna",
+    share: "andel promptar med P",
+    count: "promptar",
+  },
+};
+
 // The figures a paper reports for pre and post (DL-091).
 export function PassiveStatistics({
   result,
+  measure,
   aggregation,
   selection,
 }: {
   result: PassiveShare;
+  measure: PassiveMeasure;
   aggregation: PassiveAggregation;
   selection: PassiveStudents;
 }) {
   const { change } = result.statistics;
+  const text = MEASURES[measure];
   const columns: [PassiveFigure, ShareStatistics][] = [
     [result.pre, result.statistics.pre],
     [result.post, result.statistics.post],
@@ -119,20 +149,24 @@ export function PassiveStatistics({
           spridningen mellan elevernas egna andelar.{" "}
           {aggregation === "mean"
             ? "SE och konfidensintervallet gäller medelvärdet per elev och bygger på t-fördelningen."
-            : "SE och konfidensintervallet gäller den sammanslagna andelen och är klustrade per elev, eftersom en elevs koder inte är oberoende av varandra."}
+            : `SE och konfidensintervallet gäller den sammanslagna andelen och är klustrade per elev, eftersom en elevs ${text.counted} inte är oberoende av varandra.`}
         </p>
       </div>
 
       {result.pre.students > 0 ? (
         <div className="flex flex-col gap-1">
           <CopyTextButton
-            text={passiveScatterLatex(result.pre.studentCodes, selection)}
+            text={passiveScatterLatex(
+              result.pre.studentCounts,
+              measure,
+              selection,
+            )}
           >
             Kopiera spridningsdiagram för pre (LaTeX)
           </CopyTextButton>
           <p className="max-w-3xl text-xs text-muted-foreground">
-            En pgfplots-figur med varje elevs andel passivt mot antalet P-, A-
-            och C-koder i lektion 1 och 2, för eleverna som valts ovan. Bara
+            En pgfplots-figur med varje elevs {text.share} mot antalet{" "}
+            {text.count} i lektion 1 och 2, för eleverna som valts ovan. Bara
             antal, inga deltagarkoder.
           </p>
         </div>
@@ -143,11 +177,11 @@ export function PassiveStatistics({
           Förändring per elev, pre till post
         </h3>
         <p className="max-w-3xl text-xs text-muted-foreground">
-          Bara de {studentCount(change.students)} som har P-, A- eller C-koder
-          både pre och post, så att varje elev jämförs med sig själv. Bygger på
+          Bara de {studentCount(change.students)} som har {text.perStudent} både
+          pre och post, så att varje elev jämförs med sig själv. Bygger på
           elevernas egna andelar
           {aggregation === "pooled"
-            ? ", också när koderna räknas sammanslagna, så medelförändringen kan skilja sig från Förändring ovan."
+            ? `, också när ${text.pooled} räknas sammanslagna, så medelförändringen kan skilja sig från Förändring ovan.`
             : result.pre.students !== change.students ||
                 result.post.students !== change.students
               ? ", så medelförändringen kan skilja sig från Förändring ovan, som räknar alla elever i varje period."
@@ -214,15 +248,19 @@ export function PassiveStatistics({
         {change.students > 0 ? (
           <div className="flex flex-col gap-1">
             <CopyTextButton
-              text={passivePrePostScatterLatex(result.pairedCodes, selection)}
+              text={passivePrePostScatterLatex(
+                result.pairedCounts,
+                measure,
+                selection,
+              )}
             >
               Kopiera spridningsdiagram för pre och post (LaTeX)
             </CopyTextButton>
             <p className="max-w-3xl text-xs text-muted-foreground">
-              En pgfplots-figur med samma elever, där varje elevs andel passivt
-              pre och post står mot antalet P-, A- och C-koder i respektive
-              period och en linje förbinder elevens två punkter. Bara antal,
-              inga deltagarkoder.
+              En pgfplots-figur med samma elever, där varje elevs {text.share}{" "}
+              pre och post står mot antalet {text.count} i respektive period och
+              en linje förbinder elevens två punkter. Bara antal, inga
+              deltagarkoder.
             </p>
           </div>
         ) : null}

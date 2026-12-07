@@ -7,16 +7,23 @@ import type {
 
 import { passiveShare } from "./passive-share";
 
-// Unless given, every code is taken to sit on a prompt of its own.
+// Unless given, every code is taken to sit on a prompt of its own, and every
+// prompt to have a P, A or C code.
 const coded = (
   P: number,
   A: number,
   C: number,
-  codedPrompts = P + A + C,
+  {
+    codedPrompts = P + A + C,
+    passivePrompts = P,
+    prompts = codedPrompts,
+  }: { codedPrompts?: number; passivePrompts?: number; prompts?: number } = {},
 ): DevelopmentLesson => ({
   state: "coded",
   counts: { P, A, C },
   codedPrompts,
+  passivePrompts,
+  prompts,
 });
 const uncoded: DevelopmentLesson = { state: "uncoded" };
 const none: DevelopmentLesson = { state: "noTranscript" };
@@ -54,7 +61,7 @@ const students = [
 
 describe("passiveShare", () => {
   it("averages each student's share per lesson", () => {
-    const result = passiveShare(students, "mean", "all");
+    const result = passiveShare(students, "codes", "mean", "all");
 
     expect(result.lessons.map((lesson) => lesson.students)).toEqual([
       2, 1, 2, 1,
@@ -62,40 +69,41 @@ describe("passiveShare", () => {
     // Lesson 1: (80 % + 0 %) / 2. Student 3 has no P, A or C code.
     expect(result.lessons[0].share).toBeCloseTo(0.4);
     expect(result.lessons[0].studentShares).toEqual([0.8, 0]);
-    expect(result.lessons[0].codes).toBe(12);
-    expect(result.lessons[0].prompts).toBe(12);
+    expect(result.lessons[0].total).toBe(12);
+    expect(result.lessons[0].codedPrompts).toBe(12);
     // Lesson 2: only student 1, 6 of 10.
     expect(result.lessons[1].share).toBeCloseTo(0.6);
   });
 
   it("pools all codes when asked, so students with more codes weigh more", () => {
-    const result = passiveShare(students, "pooled", "all");
+    const result = passiveShare(students, "codes", "pooled", "all");
     // Lesson 1: 8 P of 12 codes.
     expect(result.lessons[0].share).toBeCloseTo(8 / 12);
   });
 
   it("pools each student's two lessons before and after the reflections", () => {
-    const result = passiveShare(students, "mean", "all");
+    const result = passiveShare(students, "codes", "mean", "all");
 
     // Pre: student 1 has 14 P of 20, student 2 has 0 of 2.
     expect(result.pre.studentShares).toEqual([0.7, 0]);
-    expect(result.pre.studentCodes).toEqual([
+    expect(result.pre.studentCounts).toEqual([
       { passive: 14, total: 20 },
       { passive: 0, total: 2 },
     ]);
     expect(result.pre.share).toBeCloseTo(0.35);
-    expect(result.pre.codes).toBe(22);
+    expect(result.pre.passive).toBe(14);
+    expect(result.pre.total).toBe(22);
     // Post: student 1 has 6 P of 20, student 2 has 0 of 2.
     expect(result.post.share).toBeCloseTo(0.15);
     expect(result.change).toBeCloseTo(-0.2);
 
-    const pooled = passiveShare(students, "pooled", "all");
+    const pooled = passiveShare(students, "codes", "pooled", "all");
     expect(pooled.pre.share).toBeCloseTo(14 / 22);
     expect(pooled.post.share).toBeCloseTo(6 / 22);
   });
 
   it("can keep only students with AI coding in all four lessons", () => {
-    const result = passiveShare(students, "mean", "allFour");
+    const result = passiveShare(students, "codes", "mean", "allFour");
 
     expect(result.lessons.map((lesson) => lesson.students)).toEqual([
       1, 1, 1, 1,
@@ -107,17 +115,32 @@ describe("passiveShare", () => {
   it("counts prompts with a P, A or C code, which can carry several codes", () => {
     const result = passiveShare(
       [
-        student("1", [coded(2, 1, 1, 3), coded(1, 0, 0, 1), none, none]),
+        student("1", [
+          coded(2, 1, 1, { codedPrompts: 3 }),
+          coded(1, 0, 0, { codedPrompts: 1 }),
+          none,
+          none,
+        ]),
         // A lesson with only NA codes has no such prompt.
-        student("2", [coded(0, 0, 0, 0), coded(0, 2, 0, 1), none, none]),
+        student("2", [
+          coded(0, 0, 0, { codedPrompts: 0 }),
+          coded(0, 2, 0, { codedPrompts: 1 }),
+          none,
+          none,
+        ]),
       ],
+      "codes",
       "mean",
       "all",
     );
 
-    expect(result.lessons[0]).toMatchObject({ codes: 4, prompts: 3 });
-    expect(result.lessons[1]).toMatchObject({ codes: 3, prompts: 2 });
-    expect(result.pre).toMatchObject({ students: 2, codes: 7, prompts: 5 });
+    expect(result.lessons[0]).toMatchObject({ total: 4, codedPrompts: 3 });
+    expect(result.lessons[1]).toMatchObject({ total: 3, codedPrompts: 2 });
+    expect(result.pre).toMatchObject({
+      students: 2,
+      total: 7,
+      codedPrompts: 5,
+    });
   });
 
   it("gives statistics for pre and post and pairs each student with themself", () => {
@@ -127,6 +150,7 @@ describe("passiveShare", () => {
         // Only pre, so in the pre figures but not in the paired change.
         student("4", [coded(1, 1, 0), none, none, none]),
       ],
+      "codes",
       "mean",
       "all",
     );
@@ -145,15 +169,16 @@ describe("passiveShare", () => {
     });
     expect(result.statistics.change.mean).toBeCloseTo(-0.2);
     // Student 4 has no post codes, so no pair, and no participant codes leak out.
-    expect(result.pairedCodes).toEqual([
+    expect(result.pairedCounts).toEqual([
       { pre: { passive: 14, total: 20 }, post: { passive: 6, total: 20 } },
       { pre: { passive: 0, total: 2 }, post: { passive: 0, total: 2 } },
     ]);
   });
 
   it("clusters the pooled figure's interval by student", () => {
-    const mean = passiveShare(students, "mean", "all").statistics.pre;
-    const pooled = passiveShare(students, "pooled", "all").statistics.pre;
+    const mean = passiveShare(students, "codes", "mean", "all").statistics.pre;
+    const pooled = passiveShare(students, "codes", "pooled", "all").statistics
+      .pre;
 
     // The spread among students is the same; the interval is not.
     expect(pooled.sd).toBe(mean.sd);
@@ -165,17 +190,108 @@ describe("passiveShare", () => {
   });
 
   it("has no share or change without P, A or C codes", () => {
-    const result = passiveShare([students[2]], "mean", "all");
+    const result = passiveShare([students[2]], "codes", "mean", "all");
 
     expect(result.lessons[0]).toEqual({
       share: null,
       students: 0,
-      codes: 0,
-      prompts: 0,
+      passive: 0,
+      total: 0,
+      codedPrompts: 0,
       studentShares: [],
-      studentCodes: [],
+      studentCounts: [],
     });
     expect(result.change).toBeNull();
-    expect(result.pairedCodes).toEqual([]);
+    expect(result.pairedCounts).toEqual([]);
+  });
+});
+
+describe("passiveShare of prompts", () => {
+  const promptStudents = [
+    student("1", [
+      coded(2, 1, 0, { prompts: 5 }),
+      coded(1, 1, 1, { prompts: 5 }),
+      coded(0, 1, 0, { prompts: 4 }),
+      coded(1, 0, 0, { prompts: 6 }),
+    ]),
+    // Only NA in lesson 1, and two P codes on one prompt in lesson 3.
+    student("2", [
+      coded(0, 0, 0, { prompts: 3 }),
+      none,
+      coded(2, 0, 0, { passivePrompts: 1, prompts: 2 }),
+      uncoded,
+    ]),
+  ];
+
+  it("counts prompts with a P code out of every prompt, NA-only lessons too", () => {
+    const result = passiveShare(promptStudents, "prompts", "mean", "all");
+
+    // Student 2 has no P, A or C code in lesson 1 but still has three prompts.
+    expect(result.lessons[0]).toMatchObject({
+      students: 2,
+      passive: 2,
+      total: 8,
+      studentShares: [0.4, 0],
+    });
+    expect(result.lessons[0].share).toBeCloseTo(0.2);
+    expect(result.lessons[2].studentShares).toEqual([0, 0.5]);
+    expect(
+      passiveShare(promptStudents, "codes", "mean", "all").lessons[0].students,
+    ).toBe(1);
+
+    const pooled = passiveShare(promptStudents, "prompts", "pooled", "all");
+    expect(pooled.lessons[0].share).toBeCloseTo(2 / 8);
+  });
+
+  it("pools each student's prompts before and after and pairs them", () => {
+    const result = passiveShare(promptStudents, "prompts", "mean", "all");
+
+    // Pre: 3 of 10 and 0 of 3. Post: 1 of 10 and 1 of 2.
+    expect(result.pre.studentCounts).toEqual([
+      { passive: 3, total: 10 },
+      { passive: 0, total: 3 },
+    ]);
+    expect(result.pre.share).toBeCloseTo(0.15);
+    expect(result.post.share).toBeCloseTo(0.3);
+    expect(result.change).toBeCloseTo(0.15);
+    expect(result.pairedCounts).toEqual([
+      { pre: { passive: 3, total: 10 }, post: { passive: 1, total: 10 } },
+      { pre: { passive: 0, total: 3 }, post: { passive: 1, total: 2 } },
+    ]);
+    expect(result.statistics.change).toMatchObject({
+      students: 2,
+      down: 1,
+      same: 0,
+      up: 1,
+    });
+
+    const pooled = passiveShare(promptStudents, "prompts", "pooled", "all");
+    expect(pooled.pre.share).toBeCloseTo(3 / 13);
+    expect(pooled.post.share).toBeCloseTo(2 / 12);
+  });
+
+  it("does not depend on the A and C codes", () => {
+    const shifted = [
+      student("1", [
+        coded(2, 0, 3, { codedPrompts: 5, prompts: 5 }),
+        coded(1, 2, 0, { codedPrompts: 3, prompts: 5 }),
+        none,
+        none,
+      ]),
+    ];
+    expect(
+      passiveShare(shifted, "prompts", "mean", "all").pre.studentCounts,
+    ).toEqual(
+      passiveShare(promptStudents, "prompts", "mean", "allFour").pre
+        .studentCounts,
+    );
+  });
+
+  it("can keep only students with AI coding in all four lessons", () => {
+    const result = passiveShare(promptStudents, "prompts", "mean", "allFour");
+
+    expect(result.pre.students).toBe(1);
+    expect(result.pre.share).toBeCloseTo(0.3);
+    expect(result.post.share).toBeCloseTo(0.1);
   });
 });

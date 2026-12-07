@@ -28,13 +28,14 @@ export default async function AdminPassiveSharePage() {
     <main className="mx-auto flex w-full max-w-[96rem] flex-1 flex-col gap-6 p-5 lg:p-8">
       <div>
         <h1 className="font-heading text-3xl font-semibold">
-          Andel passiva koder i gruppen
+          Andel passivt i gruppen
         </h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-          Andelen P-koder av alla P-, A- och C-koder i AI-kodningen, per lektion
-          och för pre-interaktion (lektion 1 och 2) och post-interaktion
-          (lektion 3 och 4). En prompt kodad P och C räknas som en P och en C,
-          och NA räknas inte. Sidan visar bara lagrad kodning och ändrar
+          Hur passiva eleverna är i AI-kodningen, per lektion och för
+          pre-interaktion (lektion 1 och 2) och post-interaktion (lektion 3 och
+          4). Mått väljer andelen P-koder av alla P-, A- och C-koder, eller
+          andelen promptar med minst en P-kod av alla promptar, som inte beror
+          på hur A och C kodats. Sidan visar bara lagrad kodning och ändrar
           ingenting.
         </p>
       </div>

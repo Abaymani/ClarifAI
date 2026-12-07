@@ -1,14 +1,15 @@
 // Spread, intervals and a paired pre/post comparison for the passive share
 // (DL-091), so the pre and post figures can be reported in a paper. DL-091 states
-// each method; change both together.
+// each method; change both together. Both measures of DL-099 use them.
 import { jStat } from "jstat";
 
 import type { PassiveAggregation } from "@/lib/admin/passive-share";
 
-// One student's P codes and P + A + C codes over a period.
-export type StudentCodes = { passive: number; total: number };
-// One student's codes before and after the interaction.
-export type StudentPair = { pre: StudentCodes; post: StudentCodes };
+// One student's passive count over a period and what it is a share of: P codes
+// of P + A + C codes, or prompts with a P code of all prompts (DL-099).
+export type StudentCounts = { passive: number; total: number };
+// One student's counts before and after the interaction.
+export type StudentPair = { pre: StudentCounts; post: StudentCounts };
 
 export type Interval = [lower: number, upper: number];
 
@@ -18,8 +19,8 @@ export type ShareStatistics = {
   median: number | null;
   quartiles: Interval | null;
   // The group figure's uncertainty: from the students' shares for the mean,
-  // clustered by student for pooled codes, since one student's codes are not
-  // independent of each other.
+  // clustered by student when pooled, since one student's codes or prompts are
+  // not independent of each other.
   se: number | null;
   interval: Interval | null;
 };
@@ -36,7 +37,7 @@ export type WilcoxonResult = {
 };
 
 export type PairedChange = {
-  // Students with P, A or C codes both pre and post.
+  // Students with a share both pre and post.
   students: number;
   mean: number | null;
   sd: number | null;
@@ -54,7 +55,7 @@ export type PairedChange = {
 };
 
 export function shareStatistics(
-  students: readonly StudentCodes[],
+  students: readonly StudentCounts[],
   aggregation: PassiveAggregation,
 ): ShareStatistics {
   const shares = students.map((student) => student.passive / student.total);

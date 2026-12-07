@@ -3,16 +3,13 @@ import { describe, expect, it } from "vitest";
 import { chartMax } from "@/app/admin/(portal)/development/development-chart";
 import type { DevelopmentLesson } from "@/lib/admin/student-development";
 
-// Unless given, every code is taken to sit on a prompt of its own.
-const coded = (
-  P: number,
-  A: number,
-  C: number,
-  codedPrompts = P + A + C,
-): DevelopmentLesson => ({
+// Every code is taken to sit on a prompt of its own, and every prompt to have one.
+const coded = (P: number, A: number, C: number): DevelopmentLesson => ({
   state: "coded",
   counts: { P, A, C },
-  codedPrompts,
+  codedPrompts: P + A + C,
+  passivePrompts: P,
+  prompts: P + A + C,
 });
 const uncoded: DevelopmentLesson = { state: "uncoded" };
 
