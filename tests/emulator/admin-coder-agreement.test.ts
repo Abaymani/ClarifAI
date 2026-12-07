@@ -168,11 +168,15 @@ describe("coder agreement in the store", () => {
       calculatedBy: "R2",
     });
     expect(result.variants).toHaveLength(10);
-    // Kappa for every minimum is stored with the rest, so the kappa page never
-    // has to calculate (DL-095).
+    // Kappa for every minimum and each level is stored with the rest, so the
+    // kappa page never has to calculate (DL-095, DL-096).
     expect(
       result.variants.every((variant) =>
-        variant.pairs.every((pair) => Array.isArray(pair.kappa)),
+        variant.pairs.every(
+          (pair) =>
+            Array.isArray(pair.kappa) &&
+            pair.perLevel.every((level) => level.kappaInterval !== undefined),
+        ),
       ),
     ).toBe(true);
     expect(await loadCoderAgreement()).toEqual(result);

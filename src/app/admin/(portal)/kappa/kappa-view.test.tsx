@@ -162,7 +162,9 @@ describe("KappaView", () => {
       (screen.getByLabelText("Minsta antal användningar") as HTMLInputElement)
         .value,
     ).toBe("5");
-    expect(researchers.getByText("3 av 3 använda koder ingår")).toBeTruthy();
+    expect(
+      researchers.getByText("3 av 3 använda koder ingår i medelvärdena"),
+    ).toBeTruthy();
     for (const [name, estimate] of [
       ["Medelvärde", summary.plain],
       ["Viktat medelvärde", summary.weighted],
@@ -190,7 +192,9 @@ describe("KappaView", () => {
 
     setMinimum("7");
     const researchers = card("Armin – Frida");
-    expect(researchers.getByText("2 av 3 använda koder ingår")).toBeTruthy();
+    expect(
+      researchers.getByText("2 av 3 använda koder ingår i medelvärdena"),
+    ).toBeTruthy();
     const plain = researchersSummary(7).plain;
     expect(
       within(
@@ -224,11 +228,15 @@ describe("KappaView", () => {
     setMinimum("7");
     setMinimum("");
     expect(
-      card("Armin – Frida").getByText("2 av 3 använda koder ingår"),
+      card("Armin – Frida").getByText(
+        "2 av 3 använda koder ingår i medelvärdena",
+      ),
     ).toBeTruthy();
     setMinimum("0");
     expect(
-      card("Armin – Frida").getByText("2 av 3 använda koder ingår"),
+      card("Armin – Frida").getByText(
+        "2 av 3 använda koder ingår i medelvärdena",
+      ),
     ).toBeTruthy();
   });
 
@@ -236,7 +244,62 @@ describe("KappaView", () => {
     renderView(stored(6));
     setMinimum("1");
 
-    expect(card("AI – Armin").getAllByText("Osäkert")).toHaveLength(3);
+    // Three means and three ICAP levels.
+    expect(card("AI – Armin").getAllByText("Osäkert")).toHaveLength(6);
+  });
+
+  test("shows each ICAP level's kappa next to the means, whatever the minimum", () => {
+    renderView();
+    const levels = twelve.variants[0].pairs[0].perLevel;
+
+    setMinimum("13");
+    const researchers = card("Armin – Frida");
+    expect(
+      researchers.getByText("Ingen kod har minst 13 användningar."),
+    ).toBeTruthy();
+    expect(
+      researchers.getByRole("heading", { name: "Per ICAP-nivå" }),
+    ).toBeTruthy();
+    for (const [category, name] of [
+      ["P", "Passiv"],
+      ["A", "Aktiv"],
+      ["C", "Konstruktiv"],
+    ] as const) {
+      const level = levels.find((entry) => entry.category === category)!;
+      const row = within(
+        researchers.getByText(name, { selector: "dt" }).parentElement!,
+      );
+      expect(row.getByText(formatKappa(level.kappa!))).toBeTruthy();
+      expect(row.getByText(landisKochName(level.kappa!))).toBeTruthy();
+      expect(
+        row.getByText(formatInterval(level.kappaInterval!, "95 % KI")),
+      ).toBeTruthy();
+    }
+  });
+
+  test("asks for a new run when the stored result has no kappa per level", () => {
+    // As stored between DL-095 and DL-096.
+    const old = JSON.parse(
+      JSON.stringify(twelve, (key, value) =>
+        key === "perLevel"
+          ? (value as object[]).map((level) => {
+              const copy = { ...level } as Record<string, unknown>;
+              delete copy.kappa;
+              delete copy.kappaInterval;
+              return copy;
+            })
+          : value,
+      ),
+    ) as StoredCoderAgreement;
+    renderView(old);
+
+    expect(
+      screen.getByText(/saknar κ per ICAP-nivå; beräkna igen för att få det\./),
+    ).toBeTruthy();
+    expect(
+      card("Armin – Frida").queryByRole("heading", { name: "Per ICAP-nivå" }),
+    ).toBeNull();
+    expect(card("Armin – Frida").getByText("Medelvärde")).toBeTruthy();
   });
 
   test("lists Landis and Koch's bands", () => {
