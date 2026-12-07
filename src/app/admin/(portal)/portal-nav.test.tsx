@@ -16,9 +16,14 @@ describe("PortalNav", () => {
 
     expect(
       screen
-        .getByRole("link", { name: "Överensstämmelse" })
+        .getByRole("link", { name: "Överensstämmelse α" })
         .getAttribute("aria-current"),
     ).toBe("page");
+    expect(
+      screen
+        .getByRole("link", { name: "Överensstämmelse κ" })
+        .getAttribute("aria-current"),
+    ).toBeNull();
     expect(
       screen
         .getByRole("link", { name: "Översikt" })
@@ -34,7 +39,32 @@ describe("PortalNav", () => {
       screen
         .getAllByRole("link")
         .map((link) => link.getAttribute("aria-current")),
-    ).toEqual([null, null, null, null]);
+    ).toEqual([null, null, null, null, null]);
+  });
+
+  test("links to the kappa page next to the alpha page", () => {
+    pathname.current = "/admin/kappa";
+    render(<PortalNav />);
+
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
+      [
+        "Översikt",
+        "Överensstämmelse α",
+        "Överensstämmelse κ",
+        "Utveckling",
+        "Andel passivt",
+      ],
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Överensstämmelse κ" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    expect(
+      screen
+        .getByRole("link", { name: "Överensstämmelse α" })
+        .getAttribute("aria-current"),
+    ).toBeNull();
   });
 
   test("links to the development page", () => {

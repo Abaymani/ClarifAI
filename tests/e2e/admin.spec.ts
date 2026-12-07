@@ -19,6 +19,7 @@ test("protected admin pages redirect unauthenticated visitors", async ({
   for (const path of [
     "/admin/overview",
     "/admin/agreement",
+    "/admin/kappa",
     "/admin/development",
     "/admin/passive",
   ]) {

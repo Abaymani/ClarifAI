@@ -168,6 +168,13 @@ describe("coder agreement in the store", () => {
       calculatedBy: "R2",
     });
     expect(result.variants).toHaveLength(10);
+    // Kappa for every minimum is stored with the rest, so the kappa page never
+    // has to calculate (DL-095).
+    expect(
+      result.variants.every((variant) =>
+        variant.pairs.every((pair) => Array.isArray(pair.kappa)),
+      ),
+    ).toBe(true);
     expect(await loadCoderAgreement()).toEqual(result);
   });
 });
