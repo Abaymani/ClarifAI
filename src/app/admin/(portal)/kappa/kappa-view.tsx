@@ -80,8 +80,10 @@ export function KappaView({
   const variant = agreement?.variants.find(
     (candidate) => candidate.lesson === lesson && candidate.base === base,
   );
-  // Results stored before DL-095 have no kappa.
+  // Results stored before DL-095 have no kappa, and before DL-096 none per level.
   const hasKappa = agreement?.variants[0]?.pairs[0]?.kappa !== undefined;
+  const hasLevelKappa =
+    agreement?.variants[0]?.pairs[0]?.perLevel[0]?.kappaInterval !== undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -89,9 +91,11 @@ export function KappaView({
         agreement={agreement}
         calculatedAt={calculatedAt}
         note={
-          hasKappa
-            ? null
-            : "Det här resultatet saknar κ; beräkna igen för att få det."
+          !hasKappa
+            ? "Det här resultatet saknar κ; beräkna igen för att få det."
+            : !hasLevelKappa
+              ? "Det här resultatet saknar κ per ICAP-nivå; beräkna igen för att få det."
+              : null
         }
       />
       <Method />
@@ -134,8 +138,9 @@ export function KappaView({
               Sammanfattning över koder
             </h2>
             <p className="max-w-4xl text-sm text-muted-foreground">
-              Bara koder som minst {minimum} prompter har fått av någon av de
-              två ingår. Vilka koder det är skiljer sig mellan paren.
+              I medelvärdena ingår bara koder som minst {minimum} prompter har
+              fått av någon av de två, och vilka koder det är skiljer sig mellan
+              paren. ICAP-nivåerna räknas på alla prompter.
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               {variant.pairs.map((pair) => (
@@ -194,6 +199,11 @@ function Method() {
         prompter och kan svänga kraftigt.
       </li>
       <li>
+        κ per ICAP-nivå jämför om prompten har minst en kod på nivån, som på
+        α-sidan, så en prompt räknas på varje nivå den har en kod på. Nivåerna
+        påverkas inte av minimum.
+      </li>
+      <li>
         KI är 95 % bootstrap-intervall: transkripten dras om 2 000 gånger med
         återläggning. Vilka koder som ingår bestäms på alla transkript och är
         desamma i varje omdragning. Med färre än {UNCERTAIN_BELOW} transkript är
@@ -242,26 +252,53 @@ function SummaryCard({
             ? "Inga transkript som båda har kodat."
             : "Inga transkript som alla tre har kodat."}
         </p>
-      ) : !summary ? (
-        <p className="mt-2 text-sm text-muted-foreground">
-          Ingen kod har minst {minimum} användningar.
-        </p>
       ) : (
         <>
-          <dl className="mt-2 flex flex-col gap-3">
-            {SUMMARIES.map(({ key, name }) => (
-              <Estimate
-                key={key}
-                name={name}
-                estimate={summary[key]}
-                transcripts={pair.transcripts}
-              />
-            ))}
-          </dl>
+          {summary ? (
+            <dl className="mt-2 flex flex-col gap-3">
+              {SUMMARIES.map(({ key, name }) => (
+                <Estimate
+                  key={key}
+                  name={name}
+                  estimate={summary[key]}
+                  transcripts={pair.transcripts}
+                />
+              ))}
+            </dl>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Ingen kod har minst {minimum} användningar.
+            </p>
+          )}
+          {pair.perLevel.some((level) => level.kappa !== undefined) ? (
+            <div className="mt-4 border-t pt-3">
+              <h4 className="text-sm font-semibold">Per ICAP-nivå</h4>
+              <dl className="mt-2 flex flex-col gap-3">
+                {LEVEL_NAMES.map(([level, levelName]) => {
+                  const result = pair.perLevel.find(
+                    (candidate) => candidate.category === level,
+                  );
+                  return (
+                    <Estimate
+                      key={level}
+                      name={levelName}
+                      estimate={{
+                        value: result?.kappa ?? null,
+                        interval: result?.kappaInterval ?? null,
+                      }}
+                      transcripts={pair.transcripts}
+                    />
+                  );
+                })}
+              </dl>
+            </div>
+          ) : null}
           <ul className="mt-3 flex flex-col gap-0.5 text-sm text-muted-foreground">
-            <li>
-              {summary.codes} av {used} använda koder ingår
-            </li>
+            {summary ? (
+              <li>
+                {summary.codes} av {used} använda koder ingår i medelvärdena
+              </li>
+            ) : null}
             <li>
               {pair.transcripts} transkript · {pair.prompts} prompter
             </li>

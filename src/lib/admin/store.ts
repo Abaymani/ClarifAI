@@ -405,6 +405,8 @@ const categorySchema = z.object({
   category: z.string(),
   alpha: z.number().nullable(),
   kappa: z.number().nullable().optional(),
+  // Optional: results stored before DL-096 have no interval for a level's kappa.
+  kappaInterval: boundsSchema.nullable().optional(),
   interval: intervalSchema,
   q: shortfallSchema,
   both: z.number(),

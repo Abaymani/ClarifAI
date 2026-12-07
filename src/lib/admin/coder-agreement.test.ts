@@ -10,6 +10,7 @@ import {
   type CoderPair,
   type PromptCodes,
 } from "@/lib/admin/coder-agreement";
+import { cohenKappa } from "@/lib/admin/cohen-kappa";
 import { applyFrameworkChanges } from "@/lib/admin/framework-changes";
 import type { Lesson } from "@/lib/session/credentials";
 
@@ -261,6 +262,9 @@ describe("calculateCoderAgreement", () => {
         alpha: 0,
         interval: null,
         q: null,
+        // Of four prompts, Armin alone gave P on one; both gave C on one.
+        kappa: 0,
+        kappaInterval: null,
         both: 0,
         onlyFirst: 1,
         onlySecond: 0,
@@ -270,6 +274,8 @@ describe("calculateCoderAgreement", () => {
         alpha: null,
         interval: null,
         q: null,
+        kappa: null,
+        kappaInterval: null,
         both: 0,
         onlyFirst: 0,
         onlySecond: 0,
@@ -279,6 +285,8 @@ describe("calculateCoderAgreement", () => {
         alpha: 1,
         interval: null,
         q: null,
+        kappa: 1,
+        kappaInterval: null,
         both: 1,
         onlyFirst: 0,
         onlySecond: 0,
@@ -433,6 +441,36 @@ describe("calculateCoderAgreement", () => {
       expect(low).toBeLessThanOrEqual(summary.value!);
       expect(high).toBeGreaterThanOrEqual(summary.value!);
     }
+  });
+
+  test("gives each ICAP level a kappa with an interval", () => {
+    const agreement = calculateCoderAgreement(randomSessions(12), framework);
+
+    for (const variant of agreement.variants) {
+      for (const pair of variant.pairs) {
+        for (const level of pair.perLevel) {
+          expect(level.kappa).toBe(
+            cohenKappa({
+              ...level,
+              neither:
+                pair.prompts - level.both - level.onlyFirst - level.onlySecond,
+            }),
+          );
+          if (level.kappaInterval && level.kappa !== null) {
+            const [low, high] = level.kappaInterval;
+            expect(low).toBeLessThanOrEqual(level.kappa!);
+            expect(high).toBeGreaterThanOrEqual(level.kappa!);
+          }
+        }
+        expect(pair.perCode.some((code) => "kappaInterval" in code)).toBe(
+          false,
+        );
+      }
+    }
+    const researchers = pairOf(agreement, "R1-R2");
+    expect(
+      researchers.perLevel.every((level) => level.kappaInterval !== null),
+    ).toBe(true);
   });
 
   test("gives Krippendorff's q from the same draws as the interval", () => {

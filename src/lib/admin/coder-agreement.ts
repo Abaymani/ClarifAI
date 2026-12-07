@@ -59,8 +59,10 @@ export type CategoryAgreement = {
   // Only for ICAP levels; codes are mostly too rare for a useful interval.
   interval?: Interval | null;
   q?: AlphaShortfall | null;
-  // Only for codes: Cohen's kappa, for the κ page (DL-095).
+  // Cohen's kappa, for the κ page: codes (DL-095) and ICAP levels (DL-096).
   kappa?: number | null;
+  // Only for ICAP levels (DL-096).
+  kappaInterval?: Interval | null;
   both: number;
   onlyFirst: number;
   onlySecond: number;
@@ -384,6 +386,13 @@ function comparePairs(
     const levelsB = shared.flatMap(
       (transcript) => transcript.levelSets[second]!,
     );
+    const kappa = kappaStatistics(
+      shared,
+      first,
+      second,
+      comparedCodes,
+      seed + 4 + p,
+    );
 
     return {
       pair,
@@ -402,30 +411,26 @@ function comparePairs(
         ...uncertainty(levelsDraws),
         ...setCounts(levelsA, levelsB),
       },
-      perCode: comparedCodes.map((code) => {
-        const agreement = categoryAgreement(
-          code,
-          a,
-          b,
-          krippendorffAlpha([flags(a, code), flags(b, code)]),
-        );
-        return {
-          ...agreement,
-          kappa: cohenKappa({
-            ...agreement,
-            neither:
-              a.length -
-              agreement.both -
-              agreement.onlyFirst -
-              agreement.onlySecond,
-          }),
-        };
-      }),
+      perCode: comparedCodes.map((code) =>
+        withKappa(
+          categoryAgreement(
+            code,
+            a,
+            b,
+            krippendorffAlpha([flags(a, code), flags(b, code)]),
+          ),
+          a.length,
+        ),
+      ),
       perLevel: LEVELS.map((level, k) => ({
-        ...categoryAgreement(level, levelsA, levelsB, levelAlphas[k]),
+        ...withKappa(
+          categoryAgreement(level, levelsA, levelsB, levelAlphas[k]),
+          a.length,
+        ),
         ...uncertainty(levelDraws[k]),
+        kappaInterval: kappa.levels[k],
       })),
-      kappa: kappaByMinimum(shared, first, second, comparedCodes, seed + 4 + p),
+      kappa: kappa.byMinimum,
       ...(together && first === "AI"
         ? {
             versusResearchers: {
@@ -449,14 +454,15 @@ function comparePairs(
 // Kappa per code is a sum of per-transcript 2 × 2 tables, so a draw only reweights
 // them. The codes in each summary are chosen on all the pair's transcripts and
 // stay the same in every draw; a code that a draw leaves unused has no kappa there
-// and drops out of that draw's means.
-function kappaByMinimum(
+// and drops out of that draw's means. The same draws give each ICAP level's kappa
+// its interval, a prompt having a level when it has any code on it (DL-096).
+function kappaStatistics(
   shared: CodedTranscript[],
   first: Coder,
   second: Coder,
   comparedCodes: readonly string[],
   seed: number,
-): KappaByMinimum[] {
+): { byMinimum: KappaByMinimum[]; levels: (Interval | null)[] } {
   const perTranscript = shared.map((transcript) =>
     comparedCodes.map((code) =>
       codeTable(
@@ -503,10 +509,23 @@ function kappaByMinimum(
   const prompts = shared.map(
     (transcript) => transcript.codeSets[first]!.length,
   );
+  const levelCounts = shared.map((transcript) =>
+    Float64Array.from(
+      LEVELS.flatMap((level) => {
+        const table = codeTable(
+          transcript.levelSets[first]!,
+          transcript.levelSets[second]!,
+          level,
+        );
+        return [table.both, table.onlyFirst, table.onlySecond];
+      }),
+    ),
+  );
   const draws = bootstrapDraws(
     shared.length,
     (weights) => {
       const sum = new Float64Array(order.length * 3);
+      const levelSum = new Float64Array(LEVELS.length * 3);
       let drawnPrompts = 0;
       sparse.forEach((entries, t) => {
         const weight = weights[t];
@@ -518,21 +537,29 @@ function kappaByMinimum(
           sum[at + 1] += weight * entries[k + 2];
           sum[at + 2] += weight * entries[k + 3];
         }
+        levelCounts[t].forEach((count, k) => {
+          levelSum[k] += weight * count;
+        });
       });
-      const tables = order.map((_, i) => ({
-        both: sum[3 * i],
-        onlyFirst: sum[3 * i + 1],
-        onlySecond: sum[3 * i + 2],
-        neither: drawnPrompts - sum[3 * i] - sum[3 * i + 1] - sum[3 * i + 2],
-      }));
-      return prefixSummaries(tables, ends).flatMap(
-        ({ plain, weighted, pooled }) => [plain, weighted, pooled],
-      );
+      const table = (counts: Float64Array, i: number): CodeTable => ({
+        both: counts[3 * i],
+        onlyFirst: counts[3 * i + 1],
+        onlySecond: counts[3 * i + 2],
+        neither:
+          drawnPrompts - counts[3 * i] - counts[3 * i + 1] - counts[3 * i + 2],
+      });
+      return [
+        ...prefixSummaries(
+          order.map((_, i) => table(sum, i)),
+          ends,
+        ).flatMap(({ plain, weighted, pooled }) => [plain, weighted, pooled]),
+        ...LEVELS.map((_, i) => cohenKappa(table(levelSum, i))),
+      ];
     },
     { resamples: BOOTSTRAP.resamples, seed },
   );
 
-  return ends
+  const byMinimum = ends
     .map((end, k) => ({
       minUses: uses(totals[order[end - 1]]),
       codes: end,
@@ -547,6 +574,21 @@ function kappaByMinimum(
       },
     }))
     .reverse();
+  return {
+    byMinimum,
+    levels: LEVELS.map((_, i) => intervalOf(draws[3 * ends.length + i])),
+  };
+}
+
+// A code's or level's kappa from its counts over all the pair's prompts.
+function withKappa(
+  agreement: CategoryAgreement,
+  prompts: number,
+): CategoryAgreement {
+  return {
+    ...agreement,
+    kappa: cohenKappa({ ...agreement, neither: prompts - uses(agreement) }),
+  };
 }
 
 function sumTables(tables: readonly CodeTable[]): CodeTable {
