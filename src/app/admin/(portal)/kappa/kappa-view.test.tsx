@@ -18,7 +18,7 @@ import {
   formatKappa,
   landisKochName,
 } from "@/app/admin/(portal)/agreement/agreement-format";
-import { KappaView, summaryFor } from "@/app/admin/(portal)/kappa/kappa-view";
+import { KappaView, allCodes } from "@/app/admin/(portal)/kappa/kappa-view";
 import {
   calculateCoderAgreement,
   type AgreementSessionInput,
@@ -58,7 +58,8 @@ function session(
 function stored(transcripts: number): StoredCoderAgreement {
   return {
     // Armin and Frida both give P1 on every first prompt, so P1 has 12 uses; A2
-    // ends up with 6 and C3 with 11.
+    // ends up with 6 and C3 with 11. The AI never gives A2, which so has only 4
+    // uses with Armin and 3 with Frida.
     ...calculateCoderAgreement(
       Array.from({ length: transcripts }, (_, s) =>
         session(`${710 + s}_2`, {
@@ -88,34 +89,27 @@ function renderView(agreement: StoredCoderAgreement | null = twelve) {
 
 function card(pair: string) {
   return within(
-    within(
-      screen.getByRole("region", { name: "Sammanfattning över koder" }),
-    ).getByRole("region", { name: pair }),
+    within(screen.getByRole("region", { name: "Poolat κ" })).getByRole(
+      "region",
+      { name: pair },
+    ),
   );
 }
 
-function setMinimum(value: string) {
-  fireEvent.change(screen.getByLabelText("Minsta antal användningar"), {
-    target: { value },
-  });
+function estimateRow(scope: ReturnType<typeof within>, name: string) {
+  return within(scope.getByText(name, { selector: "dt" }).parentElement!);
 }
 
-function researchersSummary(minimum: number) {
-  return summaryFor(twelve.variants[0].pairs[0].kappa!, minimum)!;
-}
+describe("allCodes", () => {
+  test("picks the summary over every used code, the lowest minimum", () => {
+    const kappa = [3, 6, 11].map((minUses, i) => ({
+      minUses,
+      codes: 3 - i,
+    })) as KappaByMinimum[];
 
-describe("summaryFor", () => {
-  const kappa = [3, 6, 11].map((minUses, i) => ({
-    minUses,
-    codes: 3 - i,
-  })) as KappaByMinimum[];
-
-  test("picks the summary of the codes with at least that many uses", () => {
-    expect(summaryFor(kappa, 1)?.minUses).toBe(3);
-    expect(summaryFor(kappa, 4)?.minUses).toBe(6);
-    expect(summaryFor(kappa, 6)?.minUses).toBe(6);
-    expect(summaryFor(kappa, 11)?.minUses).toBe(11);
-    expect(summaryFor(kappa, 12)).toBeNull();
+    expect(allCodes(kappa)?.codes).toBe(3);
+    expect(allCodes([])).toBeNull();
+    expect(allCodes(undefined)).toBeNull();
   });
 });
 
@@ -131,9 +125,7 @@ describe("KappaView", () => {
       screen.getByRole("heading", { name: "Inte beräknad än" }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Beräkna" })).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { name: "Sammanfattning över koder" }),
-    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Poolat κ" })).toBeNull();
   });
 
   test("asks for a new run when the stored result has no kappa", () => {
@@ -148,115 +140,34 @@ describe("KappaView", () => {
     expect(
       screen.getByText(/saknar κ; beräkna igen för att få det\./),
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("heading", { name: "Sammanfattning över koder" }),
-    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Poolat κ" })).toBeNull();
   });
 
-  test("shows the three summaries with intervals and named bands, from at least 5 uses", () => {
+  test("shows only the pooled kappa over every used code, with its interval and band", () => {
     renderView();
     const researchers = card("Armin – Frida");
-    const summary = researchersSummary(5);
+    const pooled = allCodes(twelve.variants[0].pairs[0].kappa)!.pooled;
+    const row = estimateRow(researchers, "Poolat κ");
 
+    expect(row.getByText(formatKappa(pooled.value))).toBeTruthy();
+    expect(row.getByText(landisKochName(pooled.value!))).toBeTruthy();
     expect(
-      (screen.getByLabelText("Minsta antal användningar") as HTMLInputElement)
-        .value,
-    ).toBe("5");
-    expect(
-      researchers.getByText("3 av 3 använda koder ingår i medelvärdena"),
+      row.getByText(formatInterval(pooled.interval, "95 % KI")),
     ).toBeTruthy();
-    for (const [name, estimate] of [
-      ["Medelvärde", summary.plain],
-      ["Viktat medelvärde", summary.weighted],
-      ["Poolat κ", summary.pooled],
-    ] as const) {
-      const row = within(
-        researchers.getByText(name, { selector: "dt" }).parentElement!,
-      );
-      expect(row.getByText(formatKappa(estimate.value))).toBeTruthy();
-      expect(row.getByText(landisKochName(estimate.value!))).toBeTruthy();
-      expect(
-        row.getByText(formatInterval(estimate.interval, "95 % KI")),
-      ).toBeTruthy();
-    }
+    expect(researchers.getByText("3 använda koder")).toBeTruthy();
+    // The plain and weighted means and the minimum are gone (DL-100).
+    expect(screen.queryByText(/Medelvärde|Viktat|medelvärden/)).toBeNull();
+    expect(screen.queryByLabelText("Minsta antal användningar")).toBeNull();
     // Twelve transcripts are enough for the intervals to go unmarked.
     expect(screen.queryByText("Osäkert")).toBeNull();
-    // What each summary means is spelled out.
-    expect(
-      screen.getByText(/^Varje kods κ väger efter hur många användningar/),
-    ).toBeTruthy();
+    expect(screen.getByText(/^Ett κ för alla koder tillsammans/)).toBeTruthy();
   });
 
-  test("leaves codes under the minimum out of the summaries and marks them in the table", () => {
-    renderView();
-
-    setMinimum("7");
-    const researchers = card("Armin – Frida");
-    expect(
-      researchers.getByText("2 av 3 använda koder ingår i medelvärdena"),
-    ).toBeTruthy();
-    const plain = researchersSummary(7).plain;
-    expect(
-      within(
-        researchers.getByText("Medelvärde", { selector: "dt" }).parentElement!,
-      ).getByText(formatKappa(plain.value)),
-    ).toBeTruthy();
-
-    const table = within(
-      screen.getByRole("table", { name: "Cohens κ per kod" }),
-    );
-    const row = (code: RegExp) =>
-      within(table.getByRole("rowheader", { name: code }).closest("tr")!);
-    // Armin and Frida: A2 has 6 uses, under 7; P1 and C3 have more.
-    expect(row(/A2/).getAllByText("Under minimum").length).toBeGreaterThan(0);
-    expect(row(/P1/).queryByText("Under minimum")).toBeNull();
-    expect(row(/P1/).getAllByText("12 användningar").length).toBeGreaterThan(0);
-    expect(row(/P1/).getAllByText("1,00")).toBeTruthy();
-    expect(
-      row(/A2/).getByText("båda 1 · bara Armin 3 · bara Frida 2"),
-    ).toBeTruthy();
-
-    setMinimum("13");
-    expect(
-      card("Armin – Frida").getByText("Ingen kod har minst 13 användningar."),
-    ).toBeTruthy();
-  });
-
-  test("keeps the last whole number while the minimum is being edited", () => {
-    renderView();
-
-    setMinimum("7");
-    setMinimum("");
-    expect(
-      card("Armin – Frida").getByText(
-        "2 av 3 använda koder ingår i medelvärdena",
-      ),
-    ).toBeTruthy();
-    setMinimum("0");
-    expect(
-      card("Armin – Frida").getByText(
-        "2 av 3 använda koder ingår i medelvärdena",
-      ),
-    ).toBeTruthy();
-  });
-
-  test("marks the intervals when they rest on fewer than 10 transcripts", () => {
-    renderView(stored(6));
-    setMinimum("1");
-
-    // Three means and three ICAP levels.
-    expect(card("AI – Armin").getAllByText("Osäkert")).toHaveLength(6);
-  });
-
-  test("shows each ICAP level's kappa next to the means, whatever the minimum", () => {
+  test("shows each ICAP level's kappa on the cards", () => {
     renderView();
     const levels = twelve.variants[0].pairs[0].perLevel;
-
-    setMinimum("13");
     const researchers = card("Armin – Frida");
-    expect(
-      researchers.getByText("Ingen kod har minst 13 användningar."),
-    ).toBeTruthy();
+
     expect(
       researchers.getByRole("heading", { name: "Per ICAP-nivå" }),
     ).toBeTruthy();
@@ -266,9 +177,7 @@ describe("KappaView", () => {
       ["C", "Konstruktiv"],
     ] as const) {
       const level = levels.find((entry) => entry.category === category)!;
-      const row = within(
-        researchers.getByText(name, { selector: "dt" }).parentElement!,
-      );
+      const row = estimateRow(researchers, name);
       expect(row.getByText(formatKappa(level.kappa!))).toBeTruthy();
       expect(row.getByText(landisKochName(level.kappa!))).toBeTruthy();
       expect(
@@ -277,50 +186,65 @@ describe("KappaView", () => {
     }
   });
 
-  test("sums up each ICAP level's codes on their own, with the same minimum", () => {
+  test("pools each ICAP level's codes on their own, one column per pair", () => {
     renderView();
-    const pair = twelve.variants[0].pairs[0];
-    const table = () =>
-      within(
-        screen.getByRole("table", {
-          name: "Armin – Frida: medelvärden inom varje ICAP-nivå",
-        }),
-      );
-    const row = (label: RegExp) =>
-      within(table().getByRole("rowheader", { name: label }).closest("tr")!);
+    const pairs = twelve.variants[0].pairs;
+    const table = within(
+      screen.getByRole("table", { name: "Poolat κ inom varje ICAP-nivå" }),
+    );
+    const row = (label: string) =>
+      within(table.getByRole("rowheader", { name: label }).closest("tr")!);
 
     expect(
-      table()
-        .getAllByRole("rowheader")
-        .map((header) => header.firstChild?.textContent),
+      table.getAllByRole("columnheader").map((header) => header.textContent),
+    ).toEqual(["Koder", "Armin – Frida", "AI – Armin", "AI – Frida"]);
+    expect(
+      table.getAllByRole("rowheader").map((header) => header.textContent),
     ).toEqual([
       "Alla koder",
       "Passiv (P-koder)",
       "Aktiv (A-koder)",
       "Konstruktiv (C-koder)",
     ]);
-    // One code per level here, so each level's three summaries are its kappa.
-    const active = summaryFor(
-      pair.kappaWithinLevels!.find((entry) => entry.level === "A")!.kappa,
-      5,
-    )!;
-    expect(row(/^Aktiv/).getByText("1 av 1 använda koder")).toBeTruthy();
+    // One code per level here, so a level's pooled kappa is that code's kappa.
+    const active = allCodes(
+      pairs[0].kappaWithinLevels!.find((entry) => entry.level === "A")!.kappa,
+    )!.pooled;
+    const a2 = pairs[0].perCode.find((code) => code.category === "A2")!;
+    expect(active.value).toBeCloseTo(a2.kappa!, 12);
+    const cells = row("Aktiv (A-koder)").getAllByRole("cell");
+    expect(within(cells[0]).getByText(formatKappa(active.value))).toBeTruthy();
     expect(
-      row(/^Aktiv/).getAllByText(formatKappa(active.plain.value)),
-    ).toHaveLength(3);
-    // With one code, the three summaries share their draws and interval.
-    expect(
-      row(/^Aktiv/).getAllByText(formatInterval(active.pooled.interval, "KI")),
-    ).toHaveLength(3);
-    expect(row(/^Alla koder/).getByText("3 av 3 använda koder")).toBeTruthy();
-
-    // Armin and Frida's A2 has 6 uses.
-    setMinimum("7");
-    expect(
-      row(/^Aktiv/).getByText("Ingen kod har minst 7 användningar"),
+      within(cells[0]).getByText(formatInterval(active.interval, "KI")),
     ).toBeTruthy();
-    expect(row(/^Aktiv/).getAllByText("–")).toHaveLength(3);
-    expect(row(/^Passiv/).getByText("1 av 1 använda koder")).toBeTruthy();
+    expect(within(cells[0]).getByText("1 använd kod")).toBeTruthy();
+    expect(row("Alla koder").getAllByText("3 använda koder")).toHaveLength(3);
+  });
+
+  test("flags codes with few uses in the per-code table without leaving them out", () => {
+    renderView();
+    const table = within(
+      screen.getByRole("table", { name: "Cohens κ per kod" }),
+    );
+    const row = (code: RegExp) =>
+      within(table.getByRole("rowheader", { name: code }).closest("tr")!);
+
+    // A2 has 6 uses with Armin–Frida, 4 with AI–Armin and 3 with AI–Frida.
+    expect(row(/A2/).getAllByText("Få användningar")).toHaveLength(2);
+    expect(row(/P1/).queryByText("Få användningar")).toBeNull();
+    expect(row(/P1/).getAllByText("12 användningar").length).toBeGreaterThan(0);
+    expect(
+      row(/A2/).getByText("båda 1 · bara Armin 3 · bara Frida 2"),
+    ).toBeTruthy();
+    // Still pooled: AI–Frida's pooled kappa covers all its used codes, A2 too.
+    expect(card("AI – Frida").getByText("3 använda koder")).toBeTruthy();
+  });
+
+  test("marks the intervals when they rest on fewer than 10 transcripts", () => {
+    renderView(stored(6));
+
+    // The pooled kappa and three ICAP levels.
+    expect(card("AI – Armin").getAllByText("Osäkert")).toHaveLength(4);
   });
 
   test("asks for a new run when the stored result has no kappa per level", () => {
@@ -347,11 +271,9 @@ describe("KappaView", () => {
     expect(
       card("Armin – Frida").queryByRole("heading", { name: "Per ICAP-nivå" }),
     ).toBeNull();
-    expect(card("Armin – Frida").getByText("Medelvärde")).toBeTruthy();
+    expect(estimateRow(card("Armin – Frida"), "Poolat κ")).toBeTruthy();
     expect(
-      screen.queryByRole("heading", {
-        name: "Medelvärden inom varje ICAP-nivå",
-      }),
+      screen.queryByRole("heading", { name: "Poolat κ inom varje ICAP-nivå" }),
     ).toBeNull();
   });
 
