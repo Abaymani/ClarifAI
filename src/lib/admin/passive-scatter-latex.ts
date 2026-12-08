@@ -1,8 +1,10 @@
 // pgfplots scatter plots of each student's passive share against how much it rests
 // on, for the researchers' report: pre alone (DL-092) and pre and post joined per
-// student (DL-093), for the share of codes or of prompts (DL-099). They hold counts
-// only, never participant codes.
+// student (DL-093), for the share of codes or of prompts (DL-099); and the page's
+// chart per lesson (DL-101). They hold counts only, never participant codes.
 import type {
+  PassiveAggregation,
+  PassiveFigure,
   PassiveMeasure,
   PassiveStudents,
 } from "@/lib/admin/passive-share";
@@ -27,6 +29,14 @@ type MeasureText = {
   // Kept apart, so both measures' figures can sit in one report.
   label: string;
   pairedTable: string;
+  lessonsTitle: string;
+  lessonSelection: Record<PassiveStudents, string>;
+  pooledLine: string;
+  // Caption pieces for the figure per lesson.
+  lessonsName: string;
+  lessonDot: string;
+  lessonPooled: string;
+  lessonN: string;
 };
 
 const MEASURES: Record<PassiveMeasure, MeasureText> = {
@@ -68,6 +78,19 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
     ],
     label: "fig:passive",
     pairedTable: "passiveprepost",
+    lessonsTitle:
+      "% Passive behaviours per lesson, from the ClarifAI researcher portal (Andel passivt).",
+    lessonSelection: {
+      all: "all students with P, A or C codes in the lesson",
+      allFour:
+        "students with AI coding in all four lessons and P, A or C codes in the lesson",
+    },
+    pooledLine: "100 * all P codes / all P + A + C codes",
+    lessonsName: "Share of passive behaviours per lesson",
+    lessonDot:
+      "one student's share of passive behaviours among their coded behaviours in the lesson",
+    lessonPooled: "all passive behaviours over all coded behaviours",
+    lessonN: "students with coded behaviours in the lesson",
   },
   prompts: {
     column: "prompts",
@@ -106,6 +129,18 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
     ],
     label: "fig:passive-prompts",
     pairedTable: "passivepromptsprepost",
+    lessonsTitle:
+      "% Prompts with a passive behaviour per lesson, from the ClarifAI researcher portal (Andel passivt).",
+    lessonSelection: {
+      all: "all students with AI coding in the lesson",
+      allFour: "students with AI coding in all four lessons",
+    },
+    pooledLine: "100 * all prompts with a P code / all prompts",
+    lessonsName: "Share of prompts with a passive behaviour per lesson",
+    lessonDot:
+      "one student's share of their prompts in the lesson with a passive behaviour",
+    lessonPooled: "all prompts with a passive behaviour over all prompts",
+    lessonN: "students with AI coding in the lesson",
   },
 };
 
@@ -206,6 +241,152 @@ export function passivePrePostScatterLatex(
   ].join("\n");
 }
 
+// The page's chart per lesson: a dot per student and the group's share joined
+// by a line, with n under each lesson.
+export function passiveLessonsLatex(
+  lessons: readonly Pick<
+    PassiveFigure,
+    "share" | "students" | "studentCounts"
+  >[],
+  measure: PassiveMeasure,
+  aggregation: PassiveAggregation,
+  selection: PassiveStudents,
+): string {
+  const text = MEASURES[measure];
+  const dots = lessons.flatMap(({ studentCounts }, index) =>
+    // Sorted by share, so the row order says nothing about participant codes and
+    // students with close shares get spread apart.
+    [...studentCounts].sort(byShare).map((student, rank) => {
+      const lesson = index + 1;
+      const x = (lesson + spread(rank)).toFixed(3);
+      return `      ${lesson} ${x} ${columns(student)} \\\\`;
+    }),
+  );
+  const points = lessons.flatMap(({ share }, index) =>
+    share === null
+      ? []
+      : [
+          {
+            lesson: index + 1,
+            share: (100 * share).toFixed(2),
+            label: Math.round(100 * share),
+          },
+        ],
+  );
+  const ticks = lessons
+    .map(
+      ({ students }, index) =>
+        String.raw`{Lesson ${index + 1}\\$n = ${students}$}`,
+    )
+    .join(", ");
+  const n = `$n$ is the number of ${text.lessonN}${
+    selection === "allFour"
+      ? ", among those with AI coding in all four lessons"
+      : ""
+  }.`;
+  const line =
+    aggregation === "mean"
+      ? "the mean of the students' shares"
+      : `the group's pooled share, ${text.lessonPooled}`;
+
+  return [
+    text.lessonsTitle,
+    `% Students: ${text.lessonSelection[selection]}.`,
+    "% Dots: one row per student and lesson, with x the lesson spread sideways so",
+    "% equal shares stay visible, where",
+    ...text.columns,
+    aggregation === "mean"
+      ? "% Line: the mean of the students' shares in each lesson."
+      : `% Line: the pooled share in each lesson, ${text.pooledLine}.`,
+    PREAMBLE,
+    String.raw`\begin{figure}[htbp]`,
+    String.raw`  \centering`,
+    String.raw`  \begin{tikzpicture}`,
+    String.raw`    \begin{axis}[`,
+    String.raw`      width=0.9\linewidth,`,
+    String.raw`      height=6cm,`,
+    String.raw`      xmin=0.5, xmax=4.5,`,
+    String.raw`      xtick={1,2,3,4},`,
+    `      xticklabels={${ticks}},`,
+    String.raw`      xticklabel style={align=center},`,
+    String.raw`      major x tick style={draw=none},`,
+    `      ylabel={${text.ylabel}},`,
+    String.raw`      ymin=0, ymax=100,`,
+    String.raw`      ytick={0,25,50,75,100},`,
+    String.raw`      ymajorgrids,`,
+    String.raw`    ]`,
+    String.raw`      \addplot[only marks, mark=*, mark size=1.5pt,`,
+    String.raw`        mark options={fill=black, fill opacity=0.25, draw opacity=0}]`,
+    String.raw`        table[x=x, y=share, row sep=\\] {`,
+    String.raw`      lesson x ${text.column} passive share \\`,
+    ...dots,
+    String.raw`    };`,
+    // Dashed across a lesson without students, as on the page.
+    ...lineRuns(points).map(({ dashed, points }) => {
+      const style = dashed ? "black, thick, dashed" : "black, thick";
+      const coordinates = points
+        .map(({ lesson, share }) => `(${lesson},${share})`)
+        .join(" ");
+      return String.raw`      \addplot[forget plot, ${style}] coordinates {${coordinates}};`;
+    }),
+    String.raw`      \addplot[only marks, mark=*, mark size=2.5pt,`,
+    String.raw`        mark options={fill=black, draw=white, line width=0.8pt},`,
+    String.raw`        point meta=explicit symbolic,`,
+    String.raw`        nodes near coords={\pgfplotspointmeta\,\%},`,
+    String.raw`        every node near coord/.append style={anchor=south west, font=\small,`,
+    String.raw`          fill=white, fill opacity=0.8, text opacity=1, inner sep=1.5pt}]`,
+    String.raw`        table[x=lesson, y=share, meta=label, row sep=\\] {`,
+    String.raw`      lesson share label \\`,
+    ...points.map(
+      ({ lesson, share, label }) => `      ${lesson} ${share} ${label} \\\\`,
+    ),
+    String.raw`    };`,
+    String.raw`    \end{axis}`,
+    String.raw`  \end{tikzpicture}`,
+    ...wrap(
+      String.raw`\caption{${text.lessonsName}. Each dot is ${text.lessonDot}, and the line joins ${line}; ${n}}`,
+    ),
+    String.raw`  \label{${text.label}-lessons}`,
+    String.raw`\end{figure}`,
+    "",
+  ].join("\n");
+}
+
+// The same sideways spread as the dots in the page's chart, in lessons: up to
+// 11 steps of 1.6 px either side, where a lesson is 145 px wide.
+function spread(rank: number): number {
+  return ((((rank * 37) % 23) - 11) * 1.6) / 145;
+}
+
+type LinePoint = { lesson: number; share: string };
+
+function lineRuns(
+  points: readonly LinePoint[],
+): { dashed: boolean; points: LinePoint[] }[] {
+  const runs: { dashed: boolean; points: LinePoint[] }[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const dashed = points[i].lesson - points[i - 1].lesson > 1;
+    const last = runs.at(-1);
+    if (last && !last.dashed && !dashed) last.points.push(points[i]);
+    else runs.push({ dashed, points: [points[i - 1], points[i]] });
+  }
+  return runs;
+}
+
+// Breaks a caption into lines of about 80 characters, indented under \caption.
+function wrap(caption: string): string[] {
+  const lines: string[] = [];
+  let line = " ";
+  for (const word of caption.split(" ")) {
+    if (line.length + word.length + 1 > 80 && line.trim()) {
+      lines.push(line);
+      line = "   ";
+    }
+    line += ` ${word}`;
+  }
+  return [...lines, line];
+}
+
 function axis(
   xlabel: string,
   ylabel: string,
@@ -228,6 +409,10 @@ function axis(
 
 function byCounts(a: StudentCounts, b: StudentCounts): number {
   return a.total - b.total || a.passive - b.passive;
+}
+
+function byShare(a: StudentCounts, b: StudentCounts): number {
+  return a.passive * b.total - b.passive * a.total || byCounts(a, b);
 }
 
 function columns({ passive, total }: StudentCounts): string {

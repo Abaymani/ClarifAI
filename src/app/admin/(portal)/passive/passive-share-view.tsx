@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 
+import { CopyTextButton } from "@/app/admin/(portal)/copy-text-button";
 import { LEVEL_COLOURS } from "@/app/admin/(portal)/development/development-chart";
 import { PassiveStatistics } from "@/app/admin/(portal)/passive/passive-statistics-view";
 import { SegmentedControl } from "@/app/admin/(portal)/segmented-control";
+import { passiveLessonsLatex } from "@/lib/admin/passive-scatter-latex";
 import {
   passiveShare,
   type PassiveAggregation,
@@ -173,6 +175,24 @@ export function PassiveShareView({
           Prickar är enskilda elever och linjen är gruppen. {text.chartNote}
         </figcaption>
       </figure>
+      {result.lessons.some((lesson) => lesson.students > 0) ? (
+        <div className="-mt-2 flex flex-col gap-1">
+          <CopyTextButton
+            text={passiveLessonsLatex(
+              result.lessons,
+              measure,
+              aggregation,
+              selection,
+            )}
+          >
+            Kopiera diagram per lektion (LaTeX)
+          </CopyTextButton>
+          <p className="max-w-3xl text-xs text-muted-foreground">
+            En pgfplots-figur som diagrammet ovan, med måttet, räknesättet och
+            eleverna som valts. Bara antal, inga deltagarkoder.
+          </p>
+        </div>
+      ) : null}
 
       <div className="overflow-x-auto">
         <table className="w-full min-w-[36rem] border-collapse text-sm">

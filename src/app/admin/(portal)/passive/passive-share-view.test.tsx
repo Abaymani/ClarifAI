@@ -99,6 +99,7 @@ const COPY = { name: /Kopiera spridningsdiagram för pre \(LaTeX\)/ };
 const COPY_PAIRED = {
   name: /Kopiera spridningsdiagram för pre och post/,
 };
+const COPY_LESSONS = { name: /Kopiera diagram per lektion/ };
 
 describe("PassiveShareView", () => {
   test("shows pre, post and the change, averaged per student", () => {
@@ -279,6 +280,50 @@ describe("PassiveShareView", () => {
 
     expect(screen.queryByRole("button", COPY)).toBeNull();
     expect(screen.queryByRole("button", COPY_PAIRED)).toBeNull();
+    expect(screen.queryByRole("button", COPY_LESSONS)).toBeNull();
+  });
+
+  test("copies a LaTeX figure of the chart per lesson", async () => {
+    const writeText = stubClipboard();
+    render(<PassiveShareView students={students} />);
+
+    fireEvent.click(screen.getByRole("button", COPY_LESSONS));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const latex = writeText.mock.calls[0][0] as string;
+    // Lesson 1: student 2 has 0 P of 2 codes and student 1 8 P of 10.
+    expect(latex).toContain(
+      [
+        String.raw`      1 0.879 2 0 0.00 \\`,
+        String.raw`      1 1.033 10 8 80.00 \\`,
+        String.raw`      2 1.879 10 6 60.00 \\`,
+      ].join("\n"),
+    );
+    expect(latex).toContain(
+      String.raw`coordinates {(1,40.00) (2,60.00) (3,20.00) (4,20.00)};`,
+    );
+    expect(latex).toContain(String.raw`{Lesson 2\\$n = 1$}`);
+    expect(latex).toContain(String.raw`\label{fig:passive-lessons}`);
+  });
+
+  test("copies the chart per lesson as the switches choose", async () => {
+    const writeText = stubClipboard();
+    render(<PassiveShareView students={students} />);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Alla koder sammanslagna" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Bara alla fyra lektioner" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", COPY_LESSONS));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const latex = writeText.mock.calls[0][0] as string;
+    expect(latex).toContain(String.raw`{Lesson 1\\$n = 1$}`);
+    expect(latex).toContain("% Line: the pooled share in each lesson");
+    expect(latex).toContain("% Students: students with AI coding in all four");
+    expect(latex).not.toContain("      1 0.879 2 0 0.00");
   });
 
   test("copies a LaTeX scatter plot joining each student's pre and post", async () => {
@@ -417,6 +462,25 @@ describe("PassiveShareView", () => {
       expect(paired).toContain(
         String.raw`\label{fig:passive-prompts-pre-post}`,
       );
+    });
+
+    test("copies the chart per lesson for prompts", async () => {
+      const writeText = stubClipboard();
+      showPrompts();
+
+      fireEvent.click(screen.getByRole("button", COPY_LESSONS));
+
+      await waitFor(() => expect(writeText).toHaveBeenCalled());
+      const latex = writeText.mock.calls[0][0] as string;
+      // Lesson 1: student 2's NA-only lesson counts, at 0 of 4 prompts.
+      expect(latex).toContain(
+        [
+          String.raw`      lesson x prompts passive share \\`,
+          String.raw`      1 0.879 4 0 0.00 \\`,
+          String.raw`      1 1.033 12 6 50.00 \\`,
+        ].join("\n"),
+      );
+      expect(latex).toContain(String.raw`\label{fig:passive-prompts-lessons}`);
     });
   });
 });
