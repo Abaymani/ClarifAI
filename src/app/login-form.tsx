@@ -13,7 +13,8 @@ import { sv } from "@/lib/sv";
 
 const EMPTY: LoginState = { error: null, field: null };
 
-export function LoginForm() {
+// `closed` disables the form once the study has ended (DL-102).
+export function LoginForm({ closed = false }: { closed?: boolean }) {
   const [state, formAction, pending] = useActionState(
     startSessionAction,
     EMPTY,
@@ -43,6 +44,7 @@ export function LoginForm() {
           onChange={(event) => setCode(event.target.value)}
           aria-invalid={state.field === "code"}
           aria-describedby={describedBy("code")}
+          disabled={closed}
         />
         <p className="text-sm text-muted-foreground">{sv.login.codeHint}</p>
       </div>
@@ -61,6 +63,7 @@ export function LoginForm() {
           onChange={(event) => setPin(event.target.value)}
           aria-invalid={state.field === "pin"}
           aria-describedby={describedBy("pin")}
+          disabled={closed}
         />
         <p className="text-sm text-muted-foreground">{sv.login.pinHint}</p>
       </div>
@@ -75,6 +78,7 @@ export function LoginForm() {
           onValueChange={(value) => setLesson(String(value ?? ""))}
           aria-invalid={state.field === "lesson"}
           aria-describedby={describedBy("lesson")}
+          disabled={closed}
         >
           {LESSONS.map((option) => (
             <Label
@@ -98,7 +102,7 @@ export function LoginForm() {
         </Alert>
       ) : null}
 
-      <Button type="submit" className="h-11" disabled={pending}>
+      <Button type="submit" className="h-11" disabled={pending || closed}>
         {pending ? sv.login.submitting : sv.login.submit}
       </Button>
     </form>

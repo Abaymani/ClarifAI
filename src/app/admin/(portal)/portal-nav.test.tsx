@@ -39,7 +39,7 @@ describe("PortalNav", () => {
       screen
         .getAllByRole("link")
         .map((link) => link.getAttribute("aria-current")),
-    ).toEqual([null, null, null, null, null]);
+    ).toEqual([null, null, null, null, null, null]);
   });
 
   test("links to the kappa page next to the alpha page", () => {
@@ -53,6 +53,7 @@ describe("PortalNav", () => {
         "Överensstämmelse κ",
         "Utveckling",
         "Andel passivt",
+        "Startsidan",
       ],
     );
     expect(

@@ -33,6 +33,8 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     // Browser tests use the fake analyser even when .env.local has an OpenAI key.
     // An already running dev server is reused as it is, so stop it first.
-    env: { CLARIFAI_FAKE_ANALYSIS: "1" },
+    // The study has ended and student sign-in is closed (DL-102); the tests open
+    // it again so the student flow stays covered.
+    env: { CLARIFAI_FAKE_ANALYSIS: "1", CLARIFAI_STUDENT_LOGIN: "open" },
   },
 });

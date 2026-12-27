@@ -15,6 +15,7 @@ export const sv = {
     lesson: (lesson: number) => `Lektion ${lesson}`,
     submit: "Starta",
     submitting: "Startar …",
+    closed: "Studien är avslutad, så det går inte längre att logga in.",
   },
   errors: {
     codeMissing: "Skriv din deltagarkod.",
