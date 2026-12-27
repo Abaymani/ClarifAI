@@ -93,11 +93,11 @@ function analysisFailureMessage(errorCode: string): string {
 
 export default async function SessionPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) redirect("/");
+  if (!token) redirect("/login");
 
   const session = await getSessionByToken(token);
-  if (!session) redirect("/");
-  if (session.status === "completed") redirect("/");
+  if (!session) redirect("/login");
+  if (session.status === "completed") redirect("/login");
 
   const view = viewFor(session, new Date());
   const header = {

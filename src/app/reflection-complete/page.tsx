@@ -51,7 +51,7 @@ export default function ReflectionCompletePage() {
             {sv.session.reflectionCompleteThanks}
           </div>
           <Link
-            href="/"
+            href="/login"
             className={cn(buttonVariants({ size: "lg" }), "h-11 w-full")}
           >
             {sv.session.reflectionCompleteHome}

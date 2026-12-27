@@ -18,6 +18,7 @@ import {
   SESSION_COOKIE_MAX_AGE_SECONDS,
 } from "@/lib/session/session-token";
 import { startSession } from "@/lib/session/store";
+import { studentLoginOpen } from "@/lib/session/student-login";
 import { sv } from "@/lib/sv";
 
 export type LoginField = "code" | "pin" | "lesson";
@@ -28,6 +29,9 @@ export async function startSessionAction(
   _previous: LoginState,
   formData: FormData,
 ): Promise<LoginState> {
+  // The form is disabled too, but a request can still be sent without it.
+  if (!studentLoginOpen()) return { error: sv.login.closed, field: null };
+
   let credentials: { code: string; pin: string; lesson: Lesson };
   try {
     credentials = {
@@ -80,7 +84,7 @@ export async function startSessionAction(
 export async function logoutAction(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(SESSION_COOKIE);
-  redirect("/");
+  redirect("/login");
 }
 
 function problemState(problem: CredentialProblem): LoginState {

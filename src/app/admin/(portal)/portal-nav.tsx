@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/admin/kappa", label: "Överensstämmelse κ" },
   { href: "/admin/development", label: "Utveckling" },
   { href: "/admin/passive", label: "Andel passivt" },
+  { href: "/admin/public", label: "Startsidan" },
 ];
 
 export function PortalNav() {

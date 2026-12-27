@@ -14,7 +14,7 @@ async function logIn(
   pin: string,
   lesson: number,
 ): Promise<void> {
-  await page.goto("/");
+  await page.goto("/login");
   await page.getByLabel("Deltagarkod").fill(code);
   await page.getByLabel("PIN-kod").fill(pin);
   await page.getByText(`Lektion ${lesson}`, { exact: true }).click();

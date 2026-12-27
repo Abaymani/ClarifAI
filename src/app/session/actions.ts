@@ -146,7 +146,7 @@ export async function confirmTranscriptAction(
 
   if (completed) {
     (await cookies()).delete(SESSION_COOKIE);
-    redirect("/?submitted=1");
+    redirect("/login?submitted=1");
   }
   if (analysedSessionId) startAnalysis(analysedSessionId, analysisAttemptId);
   revalidatePath("/session");
@@ -221,7 +221,7 @@ export async function completeNoGeminiAction(
   }
 
   (await cookies()).delete(SESSION_COOKIE);
-  redirect("/?submitted=no-gemini");
+  redirect("/login?submitted=no-gemini");
 }
 
 export async function submitReflectionAction(
@@ -237,7 +237,7 @@ export async function submitReflectionAction(
     logSafeError("S3-LOAD-DB", error);
     return { error: sv.errors.unexpected("S3-LOAD-DB"), fields: [] };
   }
-  if (!session) redirect("/");
+  if (!session) redirect("/login");
   if (
     session.status !== "awaiting_reflection" ||
     !session.reflectionQuestions
@@ -348,7 +348,7 @@ export async function rejectTranscriptAction(
 
 async function requireSessionToken(): Promise<string> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) redirect("/");
+  if (!token) redirect("/login");
   return token;
 }
 

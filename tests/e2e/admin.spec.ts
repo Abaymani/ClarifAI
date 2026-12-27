@@ -22,6 +22,7 @@ test("protected admin pages redirect unauthenticated visitors", async ({
     "/admin/kappa",
     "/admin/development",
     "/admin/passive",
+    "/admin/public",
   ]) {
     await page.goto(path);
 
