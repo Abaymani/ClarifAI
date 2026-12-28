@@ -105,18 +105,32 @@ describe("format", () => {
 });
 
 describe("PassiveSection", () => {
-  test("shows pre, post and the change, and switches between averages", () => {
+  test("starts per student with all four transcripts, and switches", () => {
     render(<PassiveSection passive={PASSIVE} />);
+    const pressed = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-pressed");
 
+    expect(pressed("Per student")).toBe("true");
+    expect(pressed("Students with all four transcripts")).toBe("true");
+    expect(pressed("All")).toBe("false");
+    expect(screen.getByText("40.0%")).toBeTruthy();
+    expect(screen.getByText("30.0%")).toBeTruthy();
+    expect(screen.getByText("\u221210.0 pp")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByText("41.6%")).toBeTruthy();
     expect(screen.getByText("32.1%")).toBeTruthy();
-    expect(screen.getByText("−9.5 pp")).toBeTruthy();
+    expect(screen.getByText("\u22129.5 pp")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Pooled" }));
     expect(screen.getByText("38.0%")).toBeTruthy();
     expect(screen.queryByText("41.6%")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "All four lessons" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Students with all four transcripts",
+      }),
+    );
     expect(screen.getByText("37.0%")).toBeTruthy();
   });
 

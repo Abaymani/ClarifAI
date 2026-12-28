@@ -37,7 +37,9 @@ export function PassiveSection({
   passive: PublicStatistics["passive"];
 }) {
   const [aggregation, setAggregation] = useState<PassiveAggregation>("mean");
-  const [selection, setSelection] = useState<PassiveStudents>("all");
+  // The same students in every lesson by default, so the chart shows a change
+  // in behaviour rather than in who is included (DL-102).
+  const [selection, setSelection] = useState<PassiveStudents>("allFour");
   const result = passive[aggregation][selection];
   const { paired } = result;
 
@@ -70,7 +72,7 @@ export function PassiveSection({
             onChange={setSelection}
             options={[
               ["all", "All"],
-              ["allFour", "All four lessons"],
+              ["allFour", "Students with all four transcripts"],
             ]}
           />
         </div>
