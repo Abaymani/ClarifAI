@@ -10,6 +10,8 @@ import type {
   DevelopmentLesson,
   StudentDevelopment,
 } from "@/lib/admin/student-development";
+import type { ReflectionItem } from "@/lib/analysis/types";
+import type { Session } from "@/lib/session/types";
 
 import { publicOverview, publicStatistics } from "./statistics";
 
@@ -66,6 +68,68 @@ const students = [
   }),
 ];
 
+// Reflection items: about a concrete example from the transcript, or not, as
+// in R0 (no suitable example) and R01 (the student did not use Gemini).
+function item(id: string, example: boolean): ReflectionItem {
+  return {
+    id,
+    group: example ? "R2" : "R0",
+    groupKind: example ? "reflect" : "general",
+    basedOn: example
+      ? { kind: "prompt", code: "P3", firstMessage: 1, lastMessage: 1 }
+      : null,
+    excerpt: null,
+    intro: "x",
+    questions: ["x"],
+    tip: null,
+    template: { intro: "x", questions: ["x"] },
+  };
+}
+
+function reflection(
+  items: ReflectionItem[],
+  submitted: boolean,
+): Pick<Session, "reflectionQuestions" | "reflectionResponses"> {
+  return {
+    reflectionQuestions: {
+      frameworkVersion: "test",
+      frameworkStatus: "ACTIVE",
+      analyser: "fake",
+      model: null,
+      reasoningEffort: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      durationMs: 1,
+      usage: null,
+      outcome: "observations",
+      items,
+    },
+    reflectionResponses: submitted
+      ? {
+          submittedAt: new Date("2026-12-01T00:00:00.000Z"),
+          items: items.map((entry) => ({
+            itemId: entry.id,
+            answer: "Ett svar.",
+            agreement: entry.basedOn ? "yes" : null,
+          })),
+        }
+      : null,
+  };
+}
+
+const sessions = [
+  // Three concrete examples and a general question.
+  reflection(
+    [item("q1", true), item("q2", true), item("q3", true), item("q4", false)],
+    true,
+  ),
+  reflection([item("q1", true), item("q2", true)], true),
+  // R0 and R01: answered, but about no concrete example.
+  reflection([item("q1", false)], true),
+  // Not handed in.
+  reflection([item("q1", true)], false),
+  { reflectionQuestions: null, reflectionResponses: null },
+];
+
 function session(
   id: string,
   coding: Record<"R1" | "R2" | "AI", Record<number, string[]>>,
@@ -111,21 +175,28 @@ function agreement(
 
 describe("publicOverview", () => {
   it("counts participants, transcripts, prompts, reflections and their questions", () => {
-    expect(publicOverview(students)).toEqual({
+    expect(publicOverview(students, sessions)).toEqual({
       participants: 4,
       // Uncoded transcripts count too; lessons without one do not.
       transcripts: 9,
       // Only prompts in AI-coded transcripts.
       prompts: 8 + 6 + 5 + 4 + 10 + 4 + 3 + 3,
-      // Submitted reflections only, and their answered questions.
+      // Submitted reflections only.
       reflectionSessions: 4,
-      reflectionTasks: 3 + 2 + 1 + 2,
+      // Only answered questions about a concrete example, as Studentbedömning
+      // counts its Ja, Delvis and Nej.
+      reflectionTasks: 3 + 2,
     });
   });
 });
 
 describe("publicStatistics", () => {
-  const statistics = publicStatistics(students, agreement(), framework);
+  const statistics = publicStatistics(
+    students,
+    sessions,
+    agreement(),
+    framework,
+  );
 
   it("holds no participant code anywhere", () => {
     // Codes are strings, so every string and key in the snapshot is checked;
@@ -214,10 +285,13 @@ describe("publicStatistics", () => {
     expect(
       publicStatistics(
         students,
+        sessions,
         agreement({ pooledKappa: undefined }),
         framework,
       ).agreement,
     ).toBeNull();
-    expect(publicStatistics(students, null, framework).agreement).toBeNull();
+    expect(
+      publicStatistics(students, sessions, null, framework).agreement,
+    ).toBeNull();
   });
 });
