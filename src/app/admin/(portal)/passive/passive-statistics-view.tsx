@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { CopyTextButton } from "@/app/admin/(portal)/copy-text-button";
+import { ParticipantCodes } from "@/app/admin/(portal)/participant-codes";
 
 import {
   passivePrePostScatterLatex,
@@ -80,6 +81,7 @@ export function PassiveStatistics({
   selection: PassiveStudents;
 }) {
   const { change } = result.statistics;
+  const { participants } = result;
   const text = MEASURES[measure];
   const columns: [PassiveFigure, ShareStatistics][] = [
     [result.pre, result.statistics.pre],
@@ -87,7 +89,7 @@ export function PassiveStatistics({
   ];
   const rows: [
     string,
-    (figure: PassiveFigure, s: ShareStatistics) => string,
+    (figure: PassiveFigure, s: ShareStatistics) => ReactNode,
   ][] = [
     ["Andel passivt", (figure) => share(figure.share)],
     ["Standardavvikelse (SD)", (_, s) => points(s.sd)],
@@ -95,7 +97,14 @@ export function PassiveStatistics({
     ["95 % konfidensintervall", (_, s) => shareInterval(s.interval)],
     ["Median", (_, s) => share(s.median)],
     ["Kvartiler (Q1; Q3)", (_, s) => shareInterval(s.quartiles)],
-    ["Elever (n)", (figure) => String(figure.students)],
+    [
+      "Elever (n)",
+      (figure) => (
+        <ParticipantCodes codes={figure.participantCodes}>
+          {figure.students}
+        </ParticipantCodes>
+      ),
+    ],
   ];
 
   return (
@@ -177,9 +186,12 @@ export function PassiveStatistics({
           Förändring per elev, pre till post
         </h3>
         <p className="max-w-3xl text-xs text-muted-foreground">
-          Bara de {studentCount(change.students)} som har {text.perStudent} både
-          pre och post, så att varje elev jämförs med sig själv. Bygger på
-          elevernas egna andelar
+          Bara de{" "}
+          <ParticipantCodes codes={participants.paired}>
+            {studentCount(change.students)}
+          </ParticipantCodes>{" "}
+          som har {text.perStudent} både pre och post, så att varje elev jämförs
+          med sig själv. Bygger på elevernas egna andelar
           {aggregation === "pooled"
             ? `, också när ${text.pooled} räknas sammanslagna, så medelförändringen kan skilja sig från Förändring ovan.`
             : result.pre.students !== change.students ||
@@ -230,14 +242,31 @@ export function PassiveStatistics({
                     </>,
                     <>
                       W<sup>+</sup> = {RANK.format(change.wilcoxon.wPlus)},{" "}
-                      {studentCount(change.wilcoxon.n)} med förändring
+                      <ParticipantCodes codes={participants.changed}>
+                        {studentCount(change.wilcoxon.n)}
+                      </ParticipantCodes>{" "}
+                      med förändring
                     </>,
                   ]
             }
           />
           <Figure
             label="Elever"
-            value={`${change.down} ned · ${change.same} lika · ${change.up} upp`}
+            value={
+              <>
+                <ParticipantCodes codes={participants.down}>
+                  {change.down} ned
+                </ParticipantCodes>
+                {" · "}
+                <ParticipantCodes codes={participants.same}>
+                  {change.same} lika
+                </ParticipantCodes>
+                {" · "}
+                <ParticipantCodes codes={participants.up}>
+                  {change.up} upp
+                </ParticipantCodes>
+              </>
+            }
             details={["andelen passivt från pre till post"]}
           />
         </div>
@@ -275,7 +304,7 @@ function Figure({
   details,
 }: {
   label: string;
-  value: string;
+  value: ReactNode;
   details: ReactNode[];
 }) {
   return (

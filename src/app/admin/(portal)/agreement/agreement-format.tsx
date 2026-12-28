@@ -1,13 +1,18 @@
+// Types only: the module's runtime reaches node:crypto, which the browser lacks.
 import type {
+  AgreementTranscript,
+  AgreementVariant,
   AlphaShortfall,
   Coder,
   CoderPair,
   Difference,
   Interval,
+  PairAgreement,
 } from "@/lib/admin/coder-agreement";
 import { landisKoch, type LandisKochBand } from "@/lib/admin/cohen-kappa";
 import type { IcapLevel } from "@/lib/admin/icap-counts";
 import { ALPHA_MINIMUMS } from "@/lib/admin/krippendorff-alpha";
+import { compareParticipantCodes } from "@/lib/admin/participant-codes";
 import { researcherName } from "@/lib/admin/researchers";
 
 export type AgreementCode = { code: string; name: string; level: IcapLevel };
@@ -32,6 +37,36 @@ const SIGNED = new Intl.NumberFormat("sv-SE", {
 });
 const UNCERTAIN_STYLE =
   "rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950/50 dark:text-amber-200";
+
+// "801 L2, 801 L3, 805 L1": the transcripts a pair's n counts, under the codes the
+// portal shows them by (DL-104). They are the variant's lesson's transcripts that
+// both coders coded, or all three on that base, as the calculation picks them.
+// Empty when they do not add up to n, so a result stored under other rules never
+// gets a wrong list.
+export function pairTranscriptLabels(
+  transcripts: readonly AgreementTranscript[],
+  variant: Pick<AgreementVariant, "lesson" | "base">,
+  pair: Pick<PairAgreement, "pair" | "transcripts">,
+  studyCodes: Record<string, string>,
+): string[] {
+  const needed: readonly Coder[] =
+    variant.base === "allThree" ? ["R1", "R2", "AI"] : PAIR_CODERS[pair.pair];
+  const shared = transcripts.filter(
+    (transcript) =>
+      (variant.lesson === null || transcript.lesson === variant.lesson) &&
+      needed.every((coder) => transcript.coders.includes(coder)),
+  );
+  if (shared.length !== pair.transcripts) return [];
+  return shared
+    .map((transcript) => ({
+      code: studyCodes[transcript.sessionId] ?? transcript.participantCode,
+      lesson: transcript.lesson,
+    }))
+    .sort(
+      (a, b) => compareParticipantCodes(a.code, b.code) || a.lesson - b.lesson,
+    )
+    .map(({ code, lesson }) => `${code} L${lesson}`);
+}
 
 export function coderName(coder: Coder): string {
   return coder === "AI" ? "AI" : researcherName(coder);

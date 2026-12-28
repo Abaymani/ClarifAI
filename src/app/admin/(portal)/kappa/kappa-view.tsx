@@ -12,12 +12,14 @@ import {
   formatKappa,
   landisKochName,
   pairName,
+  pairTranscriptLabels,
   type AgreementCode,
 } from "@/app/admin/(portal)/agreement/agreement-format";
 import {
   RunPanel,
   VariantFilters,
 } from "@/app/admin/(portal)/agreement/run-panel";
+import { ParticipantCodes } from "@/app/admin/(portal)/participant-codes";
 import type {
   AgreementBase,
   CategoryAgreement,
@@ -50,10 +52,13 @@ export function KappaView({
   agreement,
   calculatedAt,
   codes,
+  studyCodes,
 }: {
   agreement: StoredCoderAgreement | null;
   calculatedAt: string | null;
   codes: AgreementCode[];
+  // Session id → the participant code the portal shows it under (DL-072).
+  studyCodes: Record<string, string>;
 }) {
   const [lesson, setLesson] = useState<Lesson | null>(null);
   const [base, setBase] = useState<AgreementBase>("pair");
@@ -112,7 +117,17 @@ export function KappaView({
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               {variant.pairs.map((pair) => (
-                <SummaryCard key={pair.pair} pair={pair} base={base} />
+                <SummaryCard
+                  key={pair.pair}
+                  pair={pair}
+                  base={base}
+                  transcripts={pairTranscriptLabels(
+                    agreement.transcripts,
+                    variant,
+                    pair,
+                    studyCodes,
+                  )}
+                />
               ))}
             </div>
             <Scale />
@@ -200,9 +215,12 @@ export function allCodes(
 function SummaryCard({
   pair,
   base,
+  transcripts,
 }: {
   pair: PairAgreement;
   base: AgreementBase;
+  // The transcripts pair.transcripts counts, for its tooltip.
+  transcripts: string[];
 }) {
   const summary = allCodes(pair.kappa);
 
@@ -253,7 +271,10 @@ function SummaryCard({
           <ul className="mt-3 flex flex-col gap-0.5 text-sm text-muted-foreground">
             <li>{usedCodes(summary?.codes ?? 0)}</li>
             <li>
-              {pair.transcripts} transkript · {pair.prompts} prompter
+              <ParticipantCodes codes={transcripts}>
+                {pair.transcripts} transkript
+              </ParticipantCodes>{" "}
+              · {pair.prompts} prompter
             </li>
           </ul>
         </>

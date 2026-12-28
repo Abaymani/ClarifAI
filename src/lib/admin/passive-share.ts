@@ -11,6 +11,7 @@ import {
   type StudentCounts,
   type StudentPair,
 } from "@/lib/admin/passive-statistics";
+import { sortedParticipantCodes } from "@/lib/admin/participant-codes";
 import {
   totalCodes,
   type StudentDevelopment,
@@ -40,6 +41,9 @@ export type PassiveFigure = {
   // Each included student's counts, without participant codes, for the LaTeX
   // scatter plot (DL-092).
   studentCounts: StudentCounts[];
+  // Who the figure rests on, for the portal's tooltips only (DL-104); the public
+  // snapshot and the LaTeX copies leave them out.
+  participantCodes: string[];
 };
 
 export type PassiveShare = {
@@ -59,6 +63,16 @@ export type PassiveShare = {
     post: ShareStatistics;
     // Each student against themself, so only students with a share in both.
     change: PairedChange;
+  };
+  // Who the paired tests rest on, for the portal's tooltips only (DL-104): every
+  // student with a share both pre and post, those whose share changed, whom the
+  // Wilcoxon test counts, and those whose share went down, stayed or went up.
+  participants: {
+    paired: string[];
+    changed: string[];
+    down: string[];
+    same: string[];
+    up: string[];
   };
 };
 
@@ -108,6 +122,30 @@ export function passiveShare(
       post: shareStatistics(postStudents, aggregation),
       change: pairedChange(pairs),
     },
+    participants: participantsByChange(pairs),
+  };
+}
+
+function participantsByChange(
+  pairs: readonly { pre: PeriodCounts; post: PeriodCounts }[],
+): PassiveShare["participants"] {
+  // Compared as fractions, like pairedChange, so equal shares never differ.
+  const direction = ({ pre, post }: (typeof pairs)[number]) =>
+    Math.sign(post.passive * pre.total - pre.passive * post.total);
+  const codes = (sign: number | null) =>
+    sortedParticipantCodes(
+      pairs
+        .filter((pair) =>
+          sign === null ? direction(pair) !== 0 : direction(pair) === sign,
+        )
+        .map(({ pre }) => pre.participantCode),
+    );
+  return {
+    paired: sortedParticipantCodes(pairs.map(({ pre }) => pre.participantCode)),
+    changed: codes(null),
+    down: codes(-1),
+    same: codes(0),
+    up: codes(1),
   };
 }
 
@@ -178,6 +216,9 @@ function figure(
     codedPrompts: sum(perStudent.map((student) => student.codedPrompts)),
     studentShares,
     studentCounts: perStudent.map(({ passive, total }) => ({ passive, total })),
+    participantCodes: sortedParticipantCodes(
+      perStudent.map((student) => student.participantCode),
+    ),
   };
 }
 

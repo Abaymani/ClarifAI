@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -110,6 +111,11 @@ function card(section: string, pair: string) {
   );
 }
 
+// The count names its transcripts on hover, so its line is split up.
+function cardLine(scope: ReturnType<typeof within>, count: string) {
+  return scope.getByText(count).closest("li")?.textContent;
+}
+
 function transcriptLinks() {
   return within(screen.getByRole("region", { name: "Transkript" }))
     .getAllByRole("link")
@@ -175,9 +181,9 @@ describe("CoderAgreementView", () => {
   test("shows each pair per code and lists the transcripts under the portal's codes", () => {
     renderView();
 
-    expect(
-      card("Promptkoder", "AI – Armin").getByText("2 transkript · 8 prompter"),
-    ).toBeTruthy();
+    expect(cardLine(card("Promptkoder", "AI – Armin"), "2 transkript")).toBe(
+      "2 transkript · 8 prompter",
+    );
 
     const table = within(
       screen.getByRole("table", { name: "Överensstämmelse per kod" }),
@@ -201,6 +207,31 @@ describe("CoderAgreementView", () => {
         .getAllByRole("link", { name: "Deltagare 702" })
         .map((link) => link.getAttribute("title")),
     ).toEqual(["Inlämnad med kod 650", null]);
+  });
+
+  test("names the transcripts behind each pair's count on hover or focus", async () => {
+    renderView();
+
+    act(() =>
+      card("Promptkoder", "AI – Armin").getByText("2 transkript").focus(),
+    );
+    expect(
+      await screen.findByText("701 L2, 702 L3", {
+        selector: "[data-slot=tooltip-content]",
+      }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Transkript som jämförs"), {
+      target: { value: "allThree" },
+    });
+    act(() =>
+      card("ICAP-nivåer", "Armin – Frida").getByText("1 transkript").focus(),
+    );
+    expect(
+      await screen.findByText("701 L2", {
+        selector: "[data-slot=tooltip-content]",
+      }),
+    ).toBeTruthy();
   });
 
   test("switches between lessons and between the transcripts compared", () => {
@@ -227,9 +258,9 @@ describe("CoderAgreementView", () => {
     fireEvent.change(screen.getByLabelText("Transkript som jämförs"), {
       target: { value: "allThree" },
     });
-    expect(
-      card("Promptkoder", "AI – Armin").getByText("1 transkript · 4 prompter"),
-    ).toBeTruthy();
+    expect(cardLine(card("Promptkoder", "AI – Armin"), "1 transkript")).toBe(
+      "1 transkript · 4 prompter",
+    );
     expect(transcriptLinks()).toEqual(["/admin/participant/701/lesson/2"]);
   });
 

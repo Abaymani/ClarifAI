@@ -63,6 +63,25 @@ export function studyParticipantCode(
   return codes.toStudyCode.get(participantCode) ?? participantCode;
 }
 
+// Session id → the participant code the portal shows each session under, for
+// pages that list stored transcripts.
+export function studyCodesBySession(
+  state: LessonOneCodesState,
+  sessions: readonly {
+    sessionId: string;
+    participantCode: string;
+    lesson: number;
+  }[],
+): Record<string, string> {
+  const codes = state.status === "applied" ? state.codes : null;
+  return Object.fromEntries(
+    sessions.map((session) => [
+      session.sessionId,
+      studyParticipantCode(codes, session.participantCode, session.lesson),
+    ]),
+  );
+}
+
 // The code a participant's session for this lesson is stored under, or null when
 // the lesson 1 stored under their code belongs to another participant.
 export function storedParticipantCode(

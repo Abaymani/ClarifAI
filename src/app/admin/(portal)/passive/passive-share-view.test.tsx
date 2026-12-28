@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -193,6 +194,48 @@ describe("PassiveShareView", () => {
     ]);
     expect(statistics("Elever (n)")).toEqual(["2", "2"]);
     expect(screen.getByText(/bygger på t-fördelningen/)).toBeTruthy();
+  });
+
+  test("names the students behind each n on hover or focus", async () => {
+    const { container } = render(<PassiveShareView students={students} />);
+    const names = async (count: Element, codes: string) => {
+      expect(count.getAttribute("tabindex")).toBe("0");
+      act(() => (count as HTMLElement).focus());
+      expect(
+        await screen.findAllByText(codes, {
+          selector: "[data-slot=tooltip-content]",
+        }),
+      ).not.toHaveLength(0);
+      act(() => (count as HTMLElement).blur());
+    };
+    const change = screen.getByRole("heading", {
+      name: "Förändring per elev, pre till post",
+    }).parentElement as HTMLElement;
+
+    // Lesson 2 has only student 1, in the table and in the chart.
+    await names(
+      within(row("Elever")).getAllByRole("cell")[1].firstElementChild!,
+      "1",
+    );
+    await names(container.querySelectorAll("svg tspan")[0], "1, 2");
+    await names(within(tile("Pre-interaktion")).getByText("2 elever"), "1, 2");
+    await names(
+      within(row("Elever (n)", "Statistik för pre och post")).getAllByRole(
+        "cell",
+      )[1].firstElementChild!,
+      "1, 2",
+    );
+    await names(
+      within(screen.getByText(/^Bara de/)).getByText("2 elever"),
+      "1, 2",
+    );
+    // Student 1 went down; student 2 stayed, so Wilcoxon leaves them out.
+    await names(within(change).getByText("1 elev"), "1");
+    await names(within(change).getByText("1 ned"), "1");
+    await names(within(change).getByText("1 lika"), "2");
+    expect(
+      within(change).getByText(/0 upp/).getAttribute("tabindex"),
+    ).toBeNull();
   });
 
   test("compares each student's pre and post", () => {

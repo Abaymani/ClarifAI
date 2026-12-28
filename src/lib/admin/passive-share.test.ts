@@ -189,6 +189,45 @@ describe("passiveShare", () => {
     expect(centre).toBeCloseTo(share);
   });
 
+  it("names who each figure and the paired tests rest on, sorted by number", () => {
+    const more = [
+      ...students,
+      // 50 % before and after.
+      student("10", [coded(1, 1, 0), none, coded(1, 1, 0), none]),
+      // 50 % down to 0 %, and 0 % up to 100 %.
+      student("9", [coded(1, 0, 1), none, coded(0, 1, 1), none]),
+      student("11", [coded(0, 1, 0), none, coded(1, 0, 0), none]),
+    ];
+    const result = passiveShare(more, "codes", "mean", "all");
+
+    // Student 3 has only NA codes, so no share and no code here.
+    expect(result.lessons[0].participantCodes).toEqual([
+      "1",
+      "2",
+      "9",
+      "10",
+      "11",
+    ]);
+    expect(result.lessons[1].participantCodes).toEqual(["1"]);
+    expect(result.pre.participantCodes).toEqual(
+      result.lessons[0].participantCodes,
+    );
+    expect(result.participants).toEqual({
+      paired: ["1", "2", "9", "10", "11"],
+      changed: ["1", "9", "11"],
+      down: ["1", "9"],
+      same: ["2", "10"],
+      up: ["11"],
+    });
+    const { change } = result.statistics;
+    expect([change.down, change.same, change.up]).toEqual([2, 2, 1]);
+    expect(change.wilcoxon?.n).toBe(3);
+
+    const allFour = passiveShare(more, "codes", "mean", "allFour");
+    expect(allFour.pre.participantCodes).toEqual(["1"]);
+    expect(allFour.participants.paired).toEqual(["1"]);
+  });
+
   it("has no share or change without P, A or C codes", () => {
     const result = passiveShare([students[2]], "codes", "mean", "all");
 
@@ -200,6 +239,7 @@ describe("passiveShare", () => {
       codedPrompts: 0,
       studentShares: [],
       studentCounts: [],
+      participantCodes: [],
     });
     expect(result.change).toBeNull();
     expect(result.pairedCounts).toEqual([]);

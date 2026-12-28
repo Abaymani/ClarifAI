@@ -5,6 +5,7 @@ import {
   lessonOneCodesFromCsv,
   parseLessonOneCodes,
   storedParticipantCode,
+  studyCodesBySession,
   studyParticipantCode,
   type LessonOneCodes,
 } from "./lesson-one-codes";
@@ -68,6 +69,34 @@ describe("studyParticipantCode", () => {
     expect(studyParticipantCode(codes, "731", 2)).toBe("731");
     expect(studyParticipantCode(codes, "705", 1)).toBe("705");
     expect(studyParticipantCode(null, "731", 1)).toBe("731");
+  });
+});
+
+describe("studyCodesBySession", () => {
+  const sessions = [
+    { sessionId: "731_1", participantCode: "731", lesson: 1 },
+    { sessionId: "731_2", participantCode: "731", lesson: 2 },
+    { sessionId: "705_1", participantCode: "705", lesson: 1 },
+  ];
+
+  it("names each session by its participant's code when the mapping applies", () => {
+    expect(
+      studyCodesBySession(
+        { status: "applied", codes: sampleCodes() },
+        sessions,
+      ),
+    ).toEqual({ "731_1": "738", "731_2": "731", "705_1": "705" });
+  });
+
+  it("keeps the stored codes when there is no mapping or it is ignored", () => {
+    const stored = { "731_1": "731", "731_2": "731", "705_1": "705" };
+    expect(studyCodesBySession({ status: "none" }, sessions)).toEqual(stored);
+    expect(
+      studyCodesBySession(
+        { status: "ignored", problem: { kind: "format" } },
+        sessions,
+      ),
+    ).toEqual(stored);
   });
 });
 

@@ -14,12 +14,14 @@ import {
   formatInterval,
   formatShortfall,
   pairName,
+  pairTranscriptLabels,
 } from "@/app/admin/(portal)/agreement/agreement-format";
 import { FrameworkChangesPanel } from "@/app/admin/(portal)/agreement/framework-changes-panel";
 import {
   RunPanel,
   VariantFilters,
 } from "@/app/admin/(portal)/agreement/run-panel";
+import { ParticipantCodes } from "@/app/admin/(portal)/participant-codes";
 import type {
   AgreementBase,
   AgreementTranscript,
@@ -58,6 +60,10 @@ export function CoderAgreementView({
   const variant = agreement?.variants.find(
     (candidate) => candidate.lesson === lesson && candidate.base === base,
   );
+  const transcriptsOf = (pair: PairAgreement) =>
+    agreement && variant
+      ? pairTranscriptLabels(agreement.transcripts, variant, pair, studyCodes)
+      : [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -90,7 +96,12 @@ export function CoderAgreementView({
             <h2 id="agreement-codes" className="text-xl font-semibold">
               Promptkoder
             </h2>
-            <PairCards pairs={variant.pairs} kind="codes" base={base} />
+            <PairCards
+              pairs={variant.pairs}
+              kind="codes"
+              base={base}
+              transcriptsOf={transcriptsOf}
+            />
             <CategoryTable
               label="Överensstämmelse per kod"
               heading="Kod"
@@ -116,7 +127,12 @@ export function CoderAgreementView({
             <h2 id="agreement-levels" className="text-xl font-semibold">
               ICAP-nivåer
             </h2>
-            <PairCards pairs={variant.pairs} kind="levels" base={base} />
+            <PairCards
+              pairs={variant.pairs}
+              kind="levels"
+              base={base}
+              transcriptsOf={transcriptsOf}
+            />
             <CategoryTable
               label="Överensstämmelse per ICAP-nivå"
               heading="Nivå"
@@ -205,10 +221,12 @@ function PairCards({
   pairs,
   kind,
   base,
+  transcriptsOf,
 }: {
   pairs: PairAgreement[];
   kind: "codes" | "levels";
   base: AgreementBase;
+  transcriptsOf: (pair: PairAgreement) => string[];
 }) {
   return (
     <div className="grid gap-3 md:grid-cols-3">
@@ -257,7 +275,10 @@ function PairCards({
                   prompterna
                 </li>
                 <li>
-                  {pair.transcripts} transkript · {pair.prompts} prompter
+                  <ParticipantCodes codes={transcriptsOf(pair)}>
+                    {pair.transcripts} transkript
+                  </ParticipantCodes>{" "}
+                  · {pair.prompts} prompter
                 </li>
                 {kind === "codes" ? (
                   <li>

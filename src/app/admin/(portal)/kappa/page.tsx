@@ -1,7 +1,8 @@
 import type { AgreementCode } from "@/app/admin/(portal)/agreement/agreement-format";
 import { KappaView } from "@/app/admin/(portal)/kappa/kappa-view";
 import { promptCodeLevels } from "@/lib/admin/icap-counts";
-import { loadCoderAgreement } from "@/lib/admin/store";
+import { studyCodesBySession } from "@/lib/admin/lesson-one-codes";
+import { loadCoderAgreement, loadLessonOneCodes } from "@/lib/admin/store";
 import { loadFramework } from "@/lib/analysis/framework";
 
 export const dynamic = "force-dynamic";
@@ -15,10 +16,13 @@ const CALCULATED_AT = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Stockholm",
 });
 
-// Reads only the stored result: every minimum is calculated when someone runs
-// Beräkna, so changing it costs no database reads (DL-095).
+// Reads the stored result, so changing a switch costs no database reads (DL-095),
+// and the lesson 1 code mapping, to name transcripts as the portal does (DL-104).
 export default async function AdminKappaPage() {
-  const agreement = await loadCoderAgreement();
+  const [agreement, lessonOneCodes] = await Promise.all([
+    loadCoderAgreement(),
+    loadLessonOneCodes(),
+  ]);
   const framework = loadFramework();
   const levels = promptCodeLevels(framework);
   const codes = framework.promptCodes.flatMap((entry): AgreementCode[] => {
@@ -48,6 +52,10 @@ export default async function AdminKappaPage() {
             : null
         }
         codes={codes}
+        studyCodes={studyCodesBySession(
+          lessonOneCodes,
+          agreement?.transcripts ?? [],
+        )}
       />
     </main>
   );

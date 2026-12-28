@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
 const { refresh, runAgreement } = vi.hoisted(() => ({
@@ -77,12 +77,16 @@ function stored(transcripts: number): StoredCoderAgreement {
 
 const twelve = stored(12);
 
-function renderView(agreement: StoredCoderAgreement | null = twelve) {
+function renderView(
+  agreement: StoredCoderAgreement | null = twelve,
+  studyCodes: Record<string, string> = {},
+) {
   return render(
     <KappaView
       agreement={agreement}
       calculatedAt={agreement ? "9 november 2026 13:32" : null}
       codes={codes}
+      studyCodes={studyCodes}
     />,
   );
 }
@@ -289,6 +293,19 @@ describe("KappaView", () => {
     expect(screen.getAllByText(/poolade κ är beräknat/)).toHaveLength(1);
   });
 
+  test("names the transcripts behind each pair's count, under the portal's codes", async () => {
+    // Made up: say 710's lesson 2 is shown under 799.
+    renderView(twelve, { "710_2": "799" });
+
+    act(() => card("AI – Frida").getByText("12 transkript").focus());
+    expect(
+      await screen.findByText(
+        "711 L2, 712 L2, 713 L2, 714 L2, 715 L2, 716 L2, 717 L2, 718 L2, 719 L2, 720 L2, 721 L2, 799 L2",
+        { selector: "[data-slot=tooltip-content]" },
+      ),
+    ).toBeTruthy();
+  });
+
   test("lists Landis and Koch's bands", () => {
     renderView();
     const scale = within(
@@ -318,7 +335,7 @@ describe("KappaView", () => {
       target: { value: "allThree" },
     });
     expect(
-      card("AI – Frida").getByText("12 transkript · 48 prompter"),
-    ).toBeTruthy();
+      card("AI – Frida").getByText("12 transkript").closest("li")?.textContent,
+    ).toBe("12 transkript · 48 prompter");
   });
 });

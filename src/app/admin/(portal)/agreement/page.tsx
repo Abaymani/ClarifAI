@@ -1,7 +1,7 @@
 import type { AgreementCode } from "@/app/admin/(portal)/agreement/agreement-format";
 import { CoderAgreementView } from "@/app/admin/(portal)/agreement/coder-agreement-view";
 import { promptCodeLevels } from "@/lib/admin/icap-counts";
-import { studyParticipantCode } from "@/lib/admin/lesson-one-codes";
+import { studyCodesBySession } from "@/lib/admin/lesson-one-codes";
 import { loadCoderAgreement, loadLessonOneCodes } from "@/lib/admin/store";
 import { loadFramework } from "@/lib/analysis/framework";
 
@@ -29,13 +29,9 @@ export default async function AdminAgreementPage() {
       ? [{ code: entry.code, name: entry.name, level }]
       : [];
   });
-  const mapping =
-    lessonOneCodes.status === "applied" ? lessonOneCodes.codes : null;
-  const studyCodes = Object.fromEntries(
-    (agreement?.transcripts ?? []).map((row) => [
-      row.sessionId,
-      studyParticipantCode(mapping, row.participantCode, row.lesson),
-    ]),
+  const studyCodes = studyCodesBySession(
+    lessonOneCodes,
+    agreement?.transcripts ?? [],
   );
 
   return (

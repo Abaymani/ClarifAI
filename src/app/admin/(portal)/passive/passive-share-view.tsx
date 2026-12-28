@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { CopyTextButton } from "@/app/admin/(portal)/copy-text-button";
 import { LEVEL_COLOURS } from "@/app/admin/(portal)/development/development-chart";
+import { ParticipantCodes } from "@/app/admin/(portal)/participant-codes";
 import { PassiveStatistics } from "@/app/admin/(portal)/passive/passive-statistics-view";
 import { SegmentedControl } from "@/app/admin/(portal)/segmented-control";
 import { passiveLessonsLatex } from "@/lib/admin/passive-scatter-latex";
@@ -38,7 +39,7 @@ type MeasureText = {
   pooled: string;
   pooledDescription: string;
   table: string;
-  rows: [string, (figure: PassiveFigure) => string][];
+  rows: [string, (figure: PassiveFigure) => ReactNode][];
   tableNote: string;
   chartNote: string;
   unit: [one: string, many: string];
@@ -54,7 +55,7 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
     table: "Andel passiva koder per lektion",
     rows: [
       ["Andel passivt", (f) => formatShare(f.share, PRECISE)],
-      ["Elever", (f) => String(f.students)],
+      ["Elever", (f) => <StudentCodes figure={f}>{f.students}</StudentCodes>],
       ["Koder", (f) => String(f.total)],
       ["Promptar", (f) => String(f.codedPrompts)],
     ],
@@ -72,7 +73,7 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
     table: "Andel promptar med P per lektion",
     rows: [
       ["Andel passivt", (f) => formatShare(f.share, PRECISE)],
-      ["Elever", (f) => String(f.students)],
+      ["Elever", (f) => <StudentCodes figure={f}>{f.students}</StudentCodes>],
       ["Promptar med P", (f) => String(f.passive)],
       ["Alla promptar", (f) => String(f.total)],
     ],
@@ -253,7 +254,7 @@ function Tile({
   label: string;
   sub: string;
   value: string;
-  detail?: string;
+  detail?: ReactNode;
 }) {
   return (
     <div className="rounded-xl border bg-card px-4 py-3">
@@ -342,7 +343,13 @@ function PassiveChart({ lessons }: { lessons: PassiveFigure[] }) {
             textAnchor="middle"
             className="fill-muted-foreground text-[11px]"
           >
-            n = {lesson.students}
+            {"n = "}
+            <ParticipantCodes
+              codes={lesson.participantCodes}
+              render={<tspan className="fill-muted-foreground" />}
+            >
+              {lesson.students}
+            </ParticipantCodes>
           </text>
         </g>
       ))}
@@ -397,9 +404,31 @@ function formatShare(
   return share === null ? "–" : format.format(share);
 }
 
-function figureDetail(figure: PassiveFigure, text: MeasureText): string {
+function figureDetail(figure: PassiveFigure, text: MeasureText): ReactNode {
   const [one, many] = text.unit;
-  return `${studentCount(figure.students)} · ${figure.total} ${figure.total === 1 ? one : many}`;
+  return (
+    <>
+      <StudentCodes figure={figure}>
+        {studentCount(figure.students)}
+      </StudentCodes>
+      {` · ${figure.total} ${figure.total === 1 ? one : many}`}
+    </>
+  );
+}
+
+// A figure's number of students, naming them on hover (DL-104).
+function StudentCodes({
+  figure,
+  children,
+}: {
+  figure: Pick<PassiveFigure, "participantCodes">;
+  children: ReactNode;
+}) {
+  return (
+    <ParticipantCodes codes={figure.participantCodes}>
+      {children}
+    </ParticipantCodes>
+  );
 }
 
 function studentCount(count: number): string {
