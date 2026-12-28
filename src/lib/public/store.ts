@@ -6,7 +6,10 @@ import { Timestamp } from "firebase-admin/firestore";
 import { z } from "zod";
 
 import type { ResearcherId } from "@/lib/admin/auth";
-import { loadCoderAgreement, loadStudentDevelopment } from "@/lib/admin/store";
+import {
+  loadCoderAgreement,
+  loadStudentDevelopmentWithSessions,
+} from "@/lib/admin/store";
 import { loadFramework } from "@/lib/analysis/framework";
 import { getDb } from "@/lib/firebase/admin";
 import {
@@ -27,11 +30,16 @@ export type PublishedStatistics = StoredPublicStatistics & {
 export async function publishPublicStatistics(
   researcherId: ResearcherId,
 ): Promise<PublishedStatistics> {
-  const [students, agreement] = await Promise.all([
-    loadStudentDevelopment(),
+  const [{ students, sessions }, agreement] = await Promise.all([
+    loadStudentDevelopmentWithSessions(),
     loadCoderAgreement(),
   ]);
-  const statistics = publicStatistics(students, agreement, loadFramework());
+  const statistics = publicStatistics(
+    students,
+    sessions,
+    agreement,
+    loadFramework(),
+  );
   const publishedAt = Timestamp.now();
   await statisticsDoc().set({
     publishedAt,

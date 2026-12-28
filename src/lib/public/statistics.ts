@@ -18,6 +18,8 @@ import type { PairedChange } from "@/lib/admin/passive-statistics";
 import type { StudentDevelopment } from "@/lib/admin/student-development";
 import type { Framework } from "@/lib/analysis/framework";
 import { uses } from "@/lib/admin/cohen-kappa";
+import { reflectionAssessment } from "@/lib/admin/reflection-assessment";
+import type { Session } from "@/lib/session/types";
 
 export const PUBLIC_LEVELS = ["P", "A", "C"] as const satisfies IcapLevel[];
 export const PUBLIC_AGGREGATIONS = [
@@ -38,7 +40,8 @@ export type PublicOverview = {
   prompts: number;
   // Submitted reflections (lessons 2 and 3 only).
   reflectionSessions: number;
-  // Answered reflection questions in those; every question must be answered.
+  // Answered reflection questions about a concrete example from the student's
+  // transcript, as Studentbedömning counts them; R0 and R01 have none.
   reflectionTasks: number;
 };
 
@@ -94,13 +97,19 @@ export type StoredPublicStatistics = PublicStatistics & {
   publishedAt: string;
 };
 
+type ReflectionSession = Pick<
+  Session,
+  "reflectionQuestions" | "reflectionResponses"
+>;
+
 export function publicStatistics(
   students: readonly StudentDevelopment[],
+  sessions: readonly ReflectionSession[],
   agreement: StoredCoderAgreement | null,
   framework: Pick<Framework, "promptCodes">,
 ): PublicStatistics {
   return {
-    overview: publicOverview(students),
+    overview: publicOverview(students, sessions),
     passive: Object.fromEntries(
       PUBLIC_AGGREGATIONS.map((aggregation) => [
         aggregation,
@@ -118,20 +127,25 @@ export function publicStatistics(
 
 export function publicOverview(
   students: readonly StudentDevelopment[],
+  sessions: readonly ReflectionSession[],
 ): PublicOverview {
   let transcripts = 0;
   let prompts = 0;
   let reflectionSessions = 0;
-  let reflectionTasks = 0;
   for (const student of students) {
     for (const lesson of student.lessons.AI) {
       if (lesson.state !== "noTranscript") transcripts += 1;
       if (lesson.state === "coded") prompts += lesson.prompts;
     }
     for (const words of Object.values(student.reflectionWords)) {
-      if (words?.state !== "submitted") continue;
-      reflectionSessions += 1;
-      reflectionTasks += words.moments.length;
+      if (words?.state === "submitted") reflectionSessions += 1;
+    }
+  }
+  let reflectionTasks = 0;
+  for (const session of sessions) {
+    const assessment = reflectionAssessment(session);
+    if (assessment.state === "submitted") {
+      reflectionTasks += assessment.agreements.length;
     }
   }
   return {

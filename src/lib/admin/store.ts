@@ -30,6 +30,7 @@ import {
   studyParticipantCode,
   type LessonOneCodesState,
 } from "@/lib/admin/lesson-one-codes";
+import { reflectionAssessment } from "@/lib/admin/reflection-assessment";
 import { countWords } from "@/lib/admin/reflection-words";
 import {
   studentDevelopment,
@@ -39,7 +40,6 @@ import {
 import { MAX_REFLECTION_COMMENT_LENGTH } from "@/lib/admin/types";
 import type {
   AdminParticipantOverview,
-  AdminReflectionAssessment,
   AdminReflectionWords,
   AdminSession,
   ReflectionCommentsByResearcher,
@@ -164,26 +164,6 @@ export async function listAdminOverview(): Promise<AdminParticipantOverview[]> {
   );
 }
 
-function reflectionAssessment(session: Session): AdminReflectionAssessment {
-  const items =
-    session.reflectionQuestions?.items.filter((item) => item.basedOn) ?? [];
-  if (items.length === 0) return { state: "unavailable" };
-  if (!session.reflectionResponses) return { state: "not_submitted" };
-
-  const responseByItem = new Map(
-    session.reflectionResponses.items.map((response) => [
-      response.itemId,
-      response,
-    ]),
-  );
-  return {
-    state: "submitted",
-    agreements: items.map(
-      (item) => responseByItem.get(item.id)?.agreement ?? null,
-    ),
-  };
-}
-
 // Counted from the sessions this read already loads, so it costs no extra reads;
 // only the numbers reach the ten-minute cache, never the answers (DL-085).
 function reflectionWords(session: Session): AdminReflectionWords {
@@ -258,6 +238,15 @@ export async function tryFrameworkChanges(
 
 // Only reads: the development page never changes a session or any coding (DL-079).
 export async function loadStudentDevelopment(): Promise<StudentDevelopment[]> {
+  return (await loadStudentDevelopmentWithSessions()).students;
+}
+
+// The same, with the sessions it read, so the public start page can count from
+// them without reading the database twice (DL-102).
+export async function loadStudentDevelopmentWithSessions(): Promise<{
+  students: StudentDevelopment[];
+  sessions: Session[];
+}> {
   const [{ inputs, sessions }, lessonOneCodes] = await Promise.all([
     readAgreementInputs(),
     loadLessonOneCodes(),
@@ -275,12 +264,15 @@ export async function loadStudentDevelopment(): Promise<StudentDevelopment[]> {
         ]
       : [],
   );
-  return studentDevelopment(
-    inputs,
-    loadFramework(),
-    lessonOneCodes.status === "applied" ? lessonOneCodes.codes : null,
-    reflections,
-  );
+  return {
+    students: studentDevelopment(
+      inputs,
+      loadFramework(),
+      lessonOneCodes.status === "applied" ? lessonOneCodes.codes : null,
+      reflections,
+    ),
+    sessions,
+  };
 }
 
 // Every transcript's student prompts with Armin's, Frida's and the AI's prompt

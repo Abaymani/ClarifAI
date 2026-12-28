@@ -108,6 +108,11 @@ function Methods() {
       </h2>
       <ul className="flex max-w-3xl list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
         <li>
+          Reflection questions answered counts the questions about a concrete
+          example from the student&apos;s own chat. General questions, and those
+          for students who did not use Gemini, are not counted.
+        </li>
+        <li>
           Each student prompt was coded with a framework of passive (P), active
           (A) and constructive (C) behaviours based on ICAP (Chi and Wylie,
           2014), with separate codes for prompts the framework does not cover.
