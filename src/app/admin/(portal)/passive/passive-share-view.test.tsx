@@ -374,6 +374,36 @@ describe("PassiveShareView", () => {
     expect(latex).not.toContain("      1 0.879 2 0 0.00");
   });
 
+  test("shows the students without all four lessons, to compare with those with", async () => {
+    const writeText = stubClipboard();
+    render(<PassiveShareView students={students} />);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Inte alla fyra lektioner" }),
+    );
+
+    expect(screen.getByText(/alltså resten av Alla/)).toBeTruthy();
+    // Only student 2, who has no lesson 2 or 4.
+    expect(cells("Elever")).toEqual(["1", "0", "1", "0", "1", "1"]);
+    expect(cells("Andel passivt")).toEqual([
+      "0,0 %",
+      "–",
+      "0,0 %",
+      "–",
+      "0,0 %",
+      "0,0 %",
+    ]);
+
+    fireEvent.click(screen.getByRole("button", COPY_LESSONS));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    const latex = writeText.mock.calls[0][0] as string;
+    expect(latex).toContain(
+      "% Students: students without AI coding in all four lessons and with P, A or C codes in the lesson.",
+    );
+    expect(latex).toContain(String.raw`{Lesson 1\\$n = 1$}`);
+    expect(latex).toContain(String.raw`      1 0.879 2 0 0.00 \\`);
+  });
+
   test("copies a LaTeX scatter plot joining each student's pre and post", async () => {
     const writeText = stubClipboard();
     render(

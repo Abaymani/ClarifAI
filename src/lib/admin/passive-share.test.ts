@@ -228,6 +228,36 @@ describe("passiveShare", () => {
     expect(allFour.participants.paired).toEqual(["1"]);
   });
 
+  it("splits all students into those with and without all four lessons", () => {
+    const all = passiveShare(students, "codes", "mean", "all");
+    const allFour = passiveShare(students, "codes", "mean", "allFour");
+    const rest = passiveShare(students, "codes", "mean", "notAllFour");
+
+    // Student 1 has all four; student 2 misses lessons 2 and 4, and student 3,
+    // with only NA codes in lesson 1, has no share anywhere.
+    expect(rest.lessons.map((lesson) => lesson.participantCodes)).toEqual([
+      ["2"],
+      [],
+      ["2"],
+      [],
+    ]);
+    for (const [index, lesson] of all.lessons.entries()) {
+      expect(
+        allFour.lessons[index].students + rest.lessons[index].students,
+      ).toBe(lesson.students);
+      expect(
+        [
+          ...allFour.lessons[index].participantCodes,
+          ...rest.lessons[index].participantCodes,
+        ].sort(),
+      ).toEqual([...lesson.participantCodes].sort());
+    }
+    // Student 2 stays at 0 % from pre to post.
+    expect(rest.pre.share).toBe(0);
+    expect(rest.participants.paired).toEqual(["2"]);
+    expect(rest.statistics.change.same).toBe(1);
+  });
+
   it("has no share or change without P, A or C codes", () => {
     const result = passiveShare([students[2]], "codes", "mean", "all");
 

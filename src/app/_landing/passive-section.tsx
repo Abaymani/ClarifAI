@@ -15,17 +15,18 @@ import {
 } from "@/app/_landing/format";
 import { PassiveChart } from "@/app/_landing/passive-chart";
 import { SegmentedControl } from "@/app/admin/(portal)/segmented-control";
+import type { PassiveAggregation } from "@/lib/admin/passive-share";
 import type {
-  PassiveAggregation,
-  PassiveStudents,
-} from "@/lib/admin/passive-share";
-import type { PublicPeriod, PublicStatistics } from "@/lib/public/statistics";
+  PublicPassiveStudents,
+  PublicPeriod,
+  PublicStatistics,
+} from "@/lib/public/statistics";
 
 const AGGREGATIONS: Record<PassiveAggregation, string> = {
   mean: "Each student's share counts equally.",
   pooled: "All prompts are pooled, so students who prompt more weigh more.",
 };
-const SELECTIONS: Record<PassiveStudents, string> = {
+const SELECTIONS: Record<PublicPassiveStudents, string> = {
   all: "Every student with an AI-coded transcript in the lesson, so who is included can differ between lessons.",
   allFour:
     "Only students with AI-coded transcripts in all four lessons, so every figure rests on the same students.",
@@ -39,7 +40,7 @@ export function PassiveSection({
   const [aggregation, setAggregation] = useState<PassiveAggregation>("mean");
   // The same students in every lesson by default, so the chart shows a change
   // in behaviour rather than in who is included (DL-102).
-  const [selection, setSelection] = useState<PassiveStudents>("allFour");
+  const [selection, setSelection] = useState<PublicPassiveStudents>("allFour");
   const result = passive[aggregation][selection];
   const { paired } = result;
 

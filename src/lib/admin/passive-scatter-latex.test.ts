@@ -420,6 +420,36 @@ describe("passiveLessonsLatex", () => {
     );
   });
 
+  it("says when it rests on the students without all four lessons", () => {
+    const codes = passiveLessonsLatex(
+      lessons,
+      change,
+      "codes",
+      "mean",
+      "notAllFour",
+    );
+    expect(codes).toContain(
+      "% Students: students without AI coding in all four lessons and with P, A or C codes in the lesson.",
+    );
+    expect(words(codes)).toContain(
+      "students with coded behaviours in the lesson, among those without AI coding in all four lessons. Dashed",
+    );
+
+    const prompts = passiveLessonsLatex(
+      lessons,
+      change,
+      "prompts",
+      "mean",
+      "notAllFour",
+    );
+    expect(prompts).toContain(
+      "% Students: students with AI coding in the lesson but not in all four lessons.",
+    );
+    expect(passiveScatterLatex(students, "prompts", "notAllFour")).toContain(
+      "% n = 3: students with AI coding in lessons 1 and 2 but not in all four lessons.",
+    );
+  });
+
   it("labels the axes, escapes LaTeX's special characters and keeps lines short", () => {
     const latex = passiveLessonsLatex(
       lessons,
