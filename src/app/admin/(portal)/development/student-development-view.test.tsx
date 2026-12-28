@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 
 import { StudentDevelopmentView } from "@/app/admin/(portal)/development/student-development-view";
@@ -63,6 +63,11 @@ const withWords = [
     3: { state: "submitted", moments: [80] },
   }),
 ];
+
+// The count names its participants on hover, so the sentence is split up.
+function shown() {
+  return screen.getByText(/^Visar/).textContent;
+}
 
 function cardCodes() {
   return within(screen.getByRole("list", { name: "Deltagare" }))
@@ -219,13 +224,20 @@ describe("StudentDevelopmentView", () => {
       name: "Visa bara deltagare med alla fyra lektioner kodade",
     });
 
-    expect(screen.getByText(/Visar 3 av 3 deltagare/)).toBeTruthy();
+    expect(shown()).toBe("Visar 3 av 3 deltagare.");
     fireEvent.click(filter);
     expect(cardCodes()).toEqual(["Deltagare 3"]);
+    expect(shown()).toBe(
+      "Visar 1 av 3 deltagare, alla fyra lektioner kodade av AI.",
+    );
+
+    act(() =>
+      within(screen.getByText(/^Visar/))
+        .getByText("1")
+        .focus(),
+    );
     expect(
-      screen.getByText(
-        /Visar 1 av 3 deltagare, alla fyra lektioner kodade av AI/,
-      ),
+      screen.getByText("3", { selector: "[data-slot=tooltip-content]" }),
     ).toBeTruthy();
 
     // Frida has not coded all four lessons for anyone.

@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { logoutAdminAction } from "@/app/admin/actions";
 import { PortalNav } from "@/app/admin/(portal)/portal-nav";
 import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { getCurrentResearcher } from "@/lib/admin/auth";
 import { researcherName } from "@/lib/admin/researchers";
 
@@ -41,7 +42,7 @@ export default async function AdminPortalLayout({
           </div>
         </div>
       </header>
-      {children}
+      <TooltipProvider>{children}</TooltipProvider>
     </div>
   );
 }

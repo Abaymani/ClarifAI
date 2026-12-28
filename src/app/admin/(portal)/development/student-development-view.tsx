@@ -10,9 +10,11 @@ import {
   type DevelopmentForm,
 } from "@/app/admin/(portal)/development/development-chart";
 import { coderName } from "@/app/admin/(portal)/agreement/agreement-format";
+import { ParticipantCodes } from "@/app/admin/(portal)/participant-codes";
 import { SegmentedControl } from "@/app/admin/(portal)/segmented-control";
 import type { Coder } from "@/lib/admin/coder-agreement";
 import type { IcapLevel } from "@/lib/admin/icap-counts";
+import { sortedParticipantCodes } from "@/lib/admin/participant-codes";
 import {
   averageWords,
   formatAverageNumber,
@@ -147,7 +149,15 @@ export function StudentDevelopmentView({
       <Legend coder={coder} scale={scale} form={form} />
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
-        Visar {sorted.length} av {students.length} deltagare
+        Visar{" "}
+        <ParticipantCodes
+          codes={sortedParticipantCodes(
+            sorted.map((student) => student.participantCode),
+          )}
+        >
+          {sorted.length}
+        </ParticipantCodes>{" "}
+        av {students.length} deltagare
         {allFourOnly
           ? `, alla fyra lektioner kodade av ${coderName(coder)}`
           : ""}

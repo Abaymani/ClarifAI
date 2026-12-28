@@ -272,6 +272,8 @@ The `Andel passivt` page shows the share of passive codes in the AI coding for t
 
 `Startsidan` publishes the public start page's figures: `Publicera` reads the whole database once, recalculates the share of prompts with P and takes the latest κ result, and stores only the aggregate figures. Run `Beräkna` on `Överensstämmelse κ` first if the coding has changed (DL-102).
 
+A count of students or transcripts in the portal (an n) can be hovered or reached with Tab to list who it rests on: participant codes on `Andel passivt` and `Utveckling`, and each transcript as code and lesson, such as `801 L2`, on the two agreement pages. Counts with a tooltip are underlined with dots. `Startsidan`, the public page, its stored figures and the LaTeX copies never hold participant codes (DL-104).
+
 ### Cached data in the portal
 `Översikt`, `Utveckling`, `Andel passivt` and the framework-change panel read every session and every coding entry, which on the free Firebase plan used up the day's reads. They now share a server-side copy for ten minutes. Each page says when its data was fetched, and `Uppdatera` fetches fresh data at once. Saved coding therefore shows on these pages within ten minutes, or at once after `Uppdatera`; the transcript page and `Beräkna` always read the database directly (DL-081).
 
