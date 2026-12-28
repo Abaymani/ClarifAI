@@ -22,9 +22,10 @@ export type PassiveMeasure = "codes" | "prompts";
 // the same. Pooled: the whole group's P codes over all its codes, or its prompts
 // with a P code over all its prompts, so students who prompt more weigh more.
 export type PassiveAggregation = "mean" | "pooled";
-// All students with AI coding in the period, or only those with AI coding in all
-// four lessons, so that every figure rests on the same students.
-export type PassiveStudents = "all" | "allFour";
+// All students with AI coding in the period; only those with AI coding in all
+// four lessons, so that every figure rests on the same students; or only those
+// without, the rest of all, so the two groups can be compared (DL-105).
+export type PassiveStudents = "all" | "allFour" | "notAllFour";
 
 export type PassiveFigure = {
   // Null when no student has a share in the period.
@@ -85,12 +86,14 @@ export function passiveShare(
   aggregation: PassiveAggregation,
   selection: PassiveStudents,
 ): PassiveShare {
+  const allFour = (student: StudentDevelopment) =>
+    student.lessons.AI.every((lesson) => lesson.state === "coded");
   const included =
-    selection === "allFour"
-      ? students.filter((student) =>
-          student.lessons.AI.every((lesson) => lesson.state === "coded"),
-        )
-      : students;
+    selection === "all"
+      ? students
+      : students.filter(
+          (student) => allFour(student) === (selection === "allFour"),
+        );
   const period = (lessons: readonly number[]) =>
     periodCounts(included, lessons, measure);
 

@@ -84,6 +84,15 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
   },
 };
 
+const SELECTIONS: Record<PassiveStudents, string> = {
+  all: "Alla elever med AI-kodning i lektionen; vilka elever som ingår kan skilja mellan lektionerna.",
+  allFour:
+    "Bara elever med AI-kodning i alla fyra lektionerna, så varje siffra bygger på samma elever.",
+  // The rest of Alla, so the two groups can be compared (DL-105).
+  notAllFour:
+    "Bara elever som saknar AI-kodning i minst en lektion, alltså resten av Alla, så de kan jämföras med dem som har alla fyra. Vilka elever som ingår kan skilja mellan lektionerna.",
+};
+
 export function PassiveShareView({
   students,
 }: {
@@ -126,6 +135,7 @@ export function PassiveShareView({
           options={[
             ["all", "Alla med AI-kodning"],
             ["allFour", "Bara alla fyra lektioner"],
+            ["notAllFour", "Inte alla fyra lektioner"],
           ]}
         />
       </div>
@@ -134,9 +144,7 @@ export function PassiveShareView({
         {aggregation === "mean"
           ? "Varje elevs andel räknas först och sedan medelvärdet, så alla elever väger lika."
           : text.pooledDescription}{" "}
-        {selection === "allFour"
-          ? "Bara elever med AI-kodning i alla fyra lektionerna, så varje siffra bygger på samma elever."
-          : "Alla elever med AI-kodning i lektionen; vilka elever som ingår kan skilja mellan lektionerna."}
+        {SELECTIONS[selection]}
       </p>
 
       <div className="grid gap-3 sm:grid-cols-3">

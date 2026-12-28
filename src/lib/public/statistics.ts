@@ -30,6 +30,8 @@ export const PUBLIC_SELECTIONS = [
   "all",
   "allFour",
 ] as const satisfies PassiveStudents[];
+// The portal's students without all four lessons (DL-105) are not published.
+export type PublicPassiveStudents = (typeof PUBLIC_SELECTIONS)[number];
 
 export type PublicOverview = {
   // Students who handed in at least one transcript or reflection.
@@ -88,7 +90,10 @@ export type PublicAgreement = {
 
 export type PublicStatistics = {
   overview: PublicOverview;
-  passive: Record<PassiveAggregation, Record<PassiveStudents, PublicPassive>>;
+  passive: Record<
+    PassiveAggregation,
+    Record<PublicPassiveStudents, PublicPassive>
+  >;
   // Null when there is no stored κ result in the current shape (DL-098, DL-100).
   agreement: PublicAgreement | null;
 };
@@ -160,7 +165,7 @@ export function publicOverview(
 function publicPassive(
   students: readonly StudentDevelopment[],
   aggregation: PassiveAggregation,
-  selection: PassiveStudents,
+  selection: PublicPassiveStudents,
 ): PublicPassive {
   const result = passiveShare(students, "prompts", aggregation, selection);
   return {

@@ -61,11 +61,15 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
       all: "all students with P, A or C codes in lessons 1 and 2",
       allFour:
         "students with AI coding in all four lessons and P, A or C codes in lessons 1 and 2",
+      notAllFour:
+        "students without AI coding in all four lessons and with P, A or C codes in lessons 1 and 2",
     },
     pairedSelection: {
       all: "all students with P, A or C codes both in lessons 1 and 2 and in lessons 3 and 4",
       allFour:
         "students with AI coding in all four lessons and P, A or C codes both in lessons 1 and 2 and in lessons 3 and 4",
+      notAllFour:
+        "students without AI coding in all four lessons and with P, A or C codes both in lessons 1 and 2 and in lessons 3 and 4",
     },
     preXLabel: "Number of behaviour codes (lessons 1--2)",
     pairedXLabel: "Number of behaviour codes in the period",
@@ -86,6 +90,8 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
       all: "all students with P, A or C codes in the lesson",
       allFour:
         "students with AI coding in all four lessons and P, A or C codes in the lesson",
+      notAllFour:
+        "students without AI coding in all four lessons and with P, A or C codes in the lesson",
     },
     pooledLine: "100 * all P codes / all P + A + C codes",
     lessonsName: "Share of Passive Behaviours per Lesson",
@@ -114,10 +120,14 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
     preSelection: {
       all: "all students with AI coding in lessons 1 and 2",
       allFour: "students with AI coding in all four lessons",
+      notAllFour:
+        "students with AI coding in lessons 1 and 2 but not in all four lessons",
     },
     pairedSelection: {
       all: "all students with AI coding both in lessons 1 and 2 and in lessons 3 and 4",
       allFour: "students with AI coding in all four lessons",
+      notAllFour:
+        "students with AI coding both in lessons 1 and 2 and in lessons 3 and 4, but not in all four lessons",
     },
     preXLabel: "Number of prompts (lessons 1--2)",
     pairedXLabel: "Number of prompts in the period",
@@ -137,6 +147,8 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
     lessonSelection: {
       all: "all students with AI coding in the lesson",
       allFour: "students with AI coding in all four lessons",
+      notAllFour:
+        "students with AI coding in the lesson but not in all four lessons",
     },
     pooledLine: "100 * all prompts with a P code / all prompts",
     lessonsName: "Share of Prompts With a Passive Behaviour per Lesson",
@@ -285,11 +297,12 @@ export function passiveLessonsLatex(
         String.raw`{Lesson ${index + 1}\\$n = ${students}$}`,
     )
     .join(", ");
-  const n = `$n$ is the number of ${text.lessonN}${
-    selection === "allFour"
-      ? ", among those with AI coding in all four lessons"
-      : ""
-  }.`;
+  const among: Record<PassiveStudents, string> = {
+    all: "",
+    allFour: ", among those with AI coding in all four lessons",
+    notAllFour: ", among those without AI coding in all four lessons",
+  };
+  const n = `$n$ is the number of ${text.lessonN}${among[selection]}.`;
   const line =
     aggregation === "mean"
       ? "the mean of the students' shares"
