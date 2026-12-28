@@ -1,5 +1,6 @@
 import { ChevronRight } from "lucide-react";
 
+import { AnimatedNumber } from "@/app/_landing/animated-number";
 import { CODE_NAMES, LEVEL_NAMES } from "@/app/_landing/code-names";
 import {
   DASH,
@@ -9,6 +10,7 @@ import {
   formatStatistic,
   pairName,
 } from "@/app/_landing/format";
+import { Reveal } from "@/app/_landing/reveal";
 import type { KappaEstimate } from "@/lib/admin/coder-agreement";
 import type { PublicAgreement, PublicKappaPair } from "@/lib/public/statistics";
 
@@ -26,7 +28,7 @@ export function AgreementSection({
 
   return (
     <section aria-labelledby="agreement" className="flex flex-col gap-5">
-      <div>
+      <Reveal>
         <h2 id="agreement" className="font-heading text-2xl font-semibold">
           Coder agreement
         </h2>
@@ -35,15 +37,15 @@ export function AgreementSection({
           researchers, and how closely the researchers match each other: pooled
           Cohen&apos;s κ over the passive, active and constructive codes.
         </p>
-      </div>
+      </Reveal>
 
       <div className="grid gap-3 md:grid-cols-3">
-        {pairs.map((pair) => (
-          <PairCard key={pair.pair} pair={pair} />
+        {pairs.map((pair, order) => (
+          <PairCard key={pair.pair} pair={pair} order={order} />
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-2xl border bg-card">
+      <Reveal className="overflow-x-auto rounded-2xl border bg-card">
         <div className="min-w-[40rem]">
           <div className="grid grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))] gap-x-4 border-b px-4 py-3 text-sm text-muted-foreground">
             <span>Within each ICAP level</span>
@@ -108,21 +110,28 @@ export function AgreementSection({
             </details>
           ))}
         </div>
-      </div>
+      </Reveal>
     </section>
   );
 }
 
-function PairCard({ pair }: { pair: PublicKappaPair }) {
+function PairCard({
+  pair,
+  order,
+}: {
+  pair: PublicKappaPair;
+  // Its place in the row, so the three come in one after another.
+  order: number;
+}) {
   const { value } = pair.pooled;
   return (
-    <div className="rounded-2xl border bg-card p-4">
+    <Reveal delay={order * 0.1} className="rounded-2xl border bg-card p-4">
       <h3 className="text-sm font-medium text-muted-foreground">
         {pairName(pair.pair)}
       </h3>
       <p className="mt-1 flex items-baseline gap-2">
         <span className="font-heading text-4xl font-semibold tabular-nums">
-          {formatStatistic(value)}
+          <AnimatedNumber value={value} format="statistic" />
         </span>
         {value !== null ? (
           <span className="font-medium">{bandName(value)}</span>
@@ -138,14 +147,16 @@ function PairCard({ pair }: { pair: PublicKappaPair }) {
           ? " · too few for a reliable interval"
           : ""}
       </p>
-    </div>
+    </Reveal>
   );
 }
 
 function Estimate({ estimate }: { estimate: KappaEstimate }) {
   return (
     <span className="tabular-nums">
-      <span className="font-medium">{formatStatistic(estimate.value)}</span>
+      <span className="font-medium">
+        <AnimatedNumber value={estimate.value} format="statistic" />
+      </span>
       <span className="block text-xs text-muted-foreground">
         {formatInterval(estimate.interval)}
       </span>

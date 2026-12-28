@@ -1,5 +1,12 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 
 import { AgreementSection } from "@/app/_landing/agreement-section";
 import {
@@ -92,6 +99,75 @@ const AGREEMENT: PublicAgreement = {
   })),
 };
 
+// jsdom has no IntersectionObserver. This one reports nothing until a test
+// scrolls, and then that every observed block is in view.
+class FakeObserver {
+  static instances = new Set<FakeObserver>();
+  static scrolled = false;
+  elements = new Set<Element>();
+
+  constructor(private callback: IntersectionObserverCallback) {
+    FakeObserver.instances.add(this);
+  }
+
+  observe(element: Element) {
+    this.elements.add(element);
+    if (FakeObserver.scrolled) this.report(element);
+  }
+
+  unobserve(element: Element) {
+    this.elements.delete(element);
+  }
+
+  disconnect() {
+    this.elements.clear();
+  }
+
+  report(element: Element) {
+    this.callback(
+      [
+        {
+          target: element,
+          isIntersecting: true,
+          intersectionRatio: 1,
+        } as unknown as IntersectionObserverEntry,
+      ],
+      this as unknown as IntersectionObserver,
+    );
+  }
+}
+
+function scrollToEverything() {
+  FakeObserver.scrolled = true;
+  act(() => {
+    for (const observer of FakeObserver.instances) {
+      for (const element of observer.elements) observer.report(element);
+    }
+  });
+}
+
+beforeEach(() => {
+  FakeObserver.scrolled = false;
+  vi.stubGlobal("IntersectionObserver", FakeObserver);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+// Screen readers get the final value at once, whatever the count shows.
+function final(text: string): HTMLElement {
+  return screen.getByText(text, { selector: ".sr-only" });
+}
+
+// What the count shows right now.
+function counting(text: string): string | null {
+  return final(text).previousElementSibling?.textContent ?? null;
+}
+
+// The chart's y for a share, as in passive-chart.tsx.
+const chartY = (share: number) => 30 + 226 * (1 - share);
+
 describe("format", () => {
   test("writes figures in English APA style with a true minus sign", () => {
     expect(formatShare(0.416)).toBe("41.6%");
@@ -113,33 +189,36 @@ describe("PassiveSection", () => {
     expect(pressed("Per student")).toBe("true");
     expect(pressed("Students with all four transcripts")).toBe("true");
     expect(pressed("All")).toBe("false");
-    expect(screen.getByText("40.0%")).toBeTruthy();
-    expect(screen.getByText("30.0%")).toBeTruthy();
-    expect(screen.getByText("\u221210.0 pp")).toBeTruthy();
+    expect(final("40.0%")).toBeTruthy();
+    expect(final("30.0%")).toBeTruthy();
+    expect(final("\u221210.0 pp")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "All" }));
-    expect(screen.getByText("41.6%")).toBeTruthy();
-    expect(screen.getByText("32.1%")).toBeTruthy();
-    expect(screen.getByText("\u22129.5 pp")).toBeTruthy();
+    expect(final("41.6%")).toBeTruthy();
+    expect(final("32.1%")).toBeTruthy();
+    expect(final("\u22129.5 pp")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Pooled" }));
-    expect(screen.getByText("38.0%")).toBeTruthy();
-    expect(screen.queryByText("41.6%")).toBeNull();
+    expect(final("38.0%")).toBeTruthy();
+    expect(screen.queryByText("41.6%", { selector: ".sr-only" })).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", {
         name: "Students with all four transcripts",
       }),
     );
-    expect(screen.getByText("37.0%")).toBeTruthy();
+    expect(final("37.0%")).toBeTruthy();
   });
 
   test("reports the change per student without any export", () => {
     render(<PassiveSection passive={PASSIVE} />);
 
-    expect(screen.getByText("t(18) = −4.05")).toBeTruthy();
+    expect(final("\u22124.05").parentElement?.textContent).toMatch(
+      /^t\(18\) = /,
+    );
+    expect(final("\u22123.61")).toBeTruthy();
     expect(screen.getByText("p < .001")).toBeTruthy();
-    expect(screen.getByText("13 down · 4 up")).toBeTruthy();
+    expect(final("13").parentElement?.textContent).toMatch(/down · .*up$/);
     expect(
       screen.queryByRole("button", { name: /LaTeX|Copy|Kopiera/ }),
     ).toBeNull();
@@ -150,6 +229,58 @@ describe("PassiveSection", () => {
 
     expect(container.querySelectorAll("[data-student]")).toHaveLength(12);
     expect(container.querySelectorAll("[data-group]")).toHaveLength(4);
+  });
+
+  test("counts and draws nothing until the chart is in view", async () => {
+    const { container } = render(<PassiveSection passive={PASSIVE} />);
+    // The line's ends follow the points; motion writes them as attributes,
+    // whereas a circle's cy goes into its style, which jsdom does not keep.
+    const firstPoint = () =>
+      Number(
+        container
+          .querySelector('line[stroke-linecap="round"]')
+          ?.getAttribute("y1"),
+      );
+
+    // Dropped to zero and to the bottom of the chart, and kept there.
+    await waitFor(() => expect(counting("40.0%")).toBe("0.0%"));
+    await waitFor(() => expect(firstPoint()).toBeCloseTo(chartY(0)));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(counting("40.0%")).toBe("0.0%");
+    expect(firstPoint()).toBeCloseTo(chartY(0));
+
+    scrollToEverything();
+
+    // Then it counts up, and the line rises to settle at the share.
+    await waitFor(() => expect(counting("40.0%")).toBe("40.0%"), {
+      timeout: 4000,
+    });
+    await waitFor(() => expect(firstPoint()).toBeCloseTo(chartY(0.4)), {
+      timeout: 4000,
+    });
+  });
+
+  test("moves the line to the new values when a switch changes", async () => {
+    const { container } = render(<PassiveSection passive={PASSIVE} />);
+    scrollToEverything();
+    const lastPoint = () =>
+      Number(
+        [...container.querySelectorAll('line[stroke-linecap="round"]')]
+          .at(-1)
+          ?.getAttribute("y2"),
+      );
+    await waitFor(() => expect(lastPoint()).toBeCloseTo(chartY(0.3)), {
+      timeout: 4000,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+
+    await waitFor(() => expect(lastPoint()).toBeCloseTo(chartY(0.321)), {
+      timeout: 4000,
+    });
+    await waitFor(() => expect(counting("32.1%")).toBe("32.1%"), {
+      timeout: 4000,
+    });
   });
 });
 
@@ -165,6 +296,7 @@ describe("AgreementSection", () => {
     // 0.71 and 0.63 are substantial, 0.55 moderate (Landis and Koch).
     expect(screen.getAllByText("Substantial")).toHaveLength(2);
     expect(screen.getByText("Moderate")).toBeTruthy();
+    expect(final("0.71")).toBeTruthy();
   });
 
   test("lists each level's codes in English inside a collapsed section", () => {

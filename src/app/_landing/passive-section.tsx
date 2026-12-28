@@ -2,18 +2,18 @@
 
 import { useState, type ReactNode } from "react";
 
+import { AnimatedNumber } from "@/app/_landing/animated-number";
 import {
   DASH,
   formatCount,
   formatP,
-  formatPoints,
   formatPointsInterval,
-  formatShare,
   formatStatistic,
   formatUnsignedPoints,
   plural,
 } from "@/app/_landing/format";
 import { PassiveChart } from "@/app/_landing/passive-chart";
+import { Reveal } from "@/app/_landing/reveal";
 import { SegmentedControl } from "@/app/admin/(portal)/segmented-control";
 import type { PassiveAggregation } from "@/lib/admin/passive-share";
 import type {
@@ -46,43 +46,46 @@ export function PassiveSection({
 
   return (
     <section aria-labelledby="passive" className="flex flex-col gap-5">
-      <div>
-        <h2 id="passive" className="font-heading text-2xl font-semibold">
-          Passive prompting
-        </h2>
-        <p className="mt-1 max-w-2xl text-muted-foreground">
-          The share of each student&apos;s prompts that show at least one
-          passive behaviour, as coded by the AI.
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-          <SegmentedControl
-            label="Average"
-            value={aggregation}
-            onChange={setAggregation}
-            options={[
-              ["mean", "Per student"],
-              ["pooled", "Pooled"],
-            ]}
-          />
-          <SegmentedControl
-            label="Students"
-            value={selection}
-            onChange={setSelection}
-            options={[
-              ["all", "All"],
-              ["allFour", "Students with all four transcripts"],
-            ]}
-          />
+      <Reveal className="flex flex-col gap-5">
+        <div>
+          <h2 id="passive" className="font-heading text-2xl font-semibold">
+            Passive prompting
+          </h2>
+          <p className="mt-1 max-w-2xl text-muted-foreground">
+            The share of each student&apos;s prompts that show at least one
+            passive behaviour, as coded by the AI.
+          </p>
         </div>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          {AGGREGATIONS[aggregation]} {SELECTIONS[selection]}
-        </p>
-      </div>
 
-      <div className="rounded-2xl border bg-card p-4 sm:p-6">
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+            <SegmentedControl
+              label="Average"
+              value={aggregation}
+              onChange={setAggregation}
+              options={[
+                ["mean", "Per student"],
+                ["pooled", "Pooled"],
+              ]}
+            />
+            <SegmentedControl
+              label="Students"
+              value={selection}
+              onChange={setSelection}
+              options={[
+                ["all", "All"],
+                ["allFour", "Students with all four transcripts"],
+              ]}
+            />
+          </div>
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            {AGGREGATIONS[aggregation]} {SELECTIONS[selection]}
+          </p>
+        </div>
+      </Reveal>
+
+      {/* Its own trigger, so the line rises when the chart itself is on screen. */}
+      <Reveal amount={0.4} className="rounded-2xl border bg-card p-4 sm:p-6">
         <dl className="flex flex-wrap items-end gap-x-8 gap-y-3">
           <Period
             label="Pre-intervention"
@@ -97,7 +100,7 @@ export function PassiveSection({
           <div>
             <dt className="text-sm text-muted-foreground">Change</dt>
             <dd className="font-heading text-4xl font-semibold tabular-nums">
-              {formatPoints(result.change)}
+              <AnimatedNumber value={result.change} format="points" />
             </dd>
           </div>
         </dl>
@@ -114,10 +117,10 @@ export function PassiveSection({
             students with an AI-coded transcript in the lesson.
           </figcaption>
         </figure>
-      </div>
+      </Reveal>
 
       <div className="flex flex-col gap-3">
-        <div>
+        <Reveal>
           <h3 className="font-heading text-lg font-semibold">
             Change per student
           </h3>
@@ -132,22 +135,29 @@ export function PassiveSection({
                 ? " The mean change can differ from the change above, which includes every student in each period."
                 : null}
           </p>
-        </div>
+        </Reveal>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Figure
+            order={0}
             label="Mean change"
-            value={formatPoints(paired.mean)}
+            value={<AnimatedNumber value={paired.mean} format="points" />}
             details={[
               `95% CI ${formatPointsInterval(paired.interval)}`,
               `SD ${formatUnsignedPoints(paired.sd)}`,
             ]}
           />
           <Figure
+            order={1}
             label="Paired t-test"
             value={
-              paired.t === null || paired.df === null
-                ? DASH
-                : `t(${formatCount(paired.df)}) = ${formatStatistic(paired.t)}`
+              paired.t === null || paired.df === null ? (
+                DASH
+              ) : (
+                <>
+                  t({formatCount(paired.df)}) ={" "}
+                  <AnimatedNumber value={paired.t} format="statistic" />
+                </>
+              )
             }
             details={[
               formatP(paired.p),
@@ -157,11 +167,20 @@ export function PassiveSection({
             ]}
           />
           <Figure
+            order={2}
             label="Wilcoxon signed-rank test"
             value={
-              paired.wilcoxon === null
-                ? DASH
-                : `z = ${formatStatistic(paired.wilcoxon.z)}`
+              paired.wilcoxon === null ? (
+                DASH
+              ) : (
+                <>
+                  z ={" "}
+                  <AnimatedNumber
+                    value={paired.wilcoxon.z}
+                    format="statistic"
+                  />
+                </>
+              )
             }
             details={
               paired.wilcoxon === null
@@ -176,8 +195,14 @@ export function PassiveSection({
             }
           />
           <Figure
+            order={3}
             label="Students"
-            value={`${formatCount(paired.down)} down · ${formatCount(paired.up)} up`}
+            value={
+              <>
+                <AnimatedNumber value={paired.down} format="count" /> down ·{" "}
+                <AnimatedNumber value={paired.up} format="count" /> up
+              </>
+            }
             details={[`${formatCount(paired.same)} unchanged`]}
           />
         </div>
@@ -202,7 +227,7 @@ function Period({
       </dt>
       <dd className="flex items-baseline gap-2">
         <span className="font-heading text-4xl font-semibold tabular-nums">
-          {formatShare(period.share)}
+          <AnimatedNumber value={period.share} format="share" />
         </span>
         <span className="text-sm text-muted-foreground tabular-nums">
           n = {formatCount(period.students)}
@@ -213,16 +238,19 @@ function Period({
 }
 
 function Figure({
+  order,
   label,
   value,
   details,
 }: {
+  // Its place in the row, so the four come in one after another.
+  order: number;
   label: string;
-  value: string;
+  value: ReactNode;
   details: ReactNode[];
 }) {
   return (
-    <div className="rounded-xl bg-muted/60 px-4 py-3">
+    <Reveal delay={order * 0.08} className="rounded-xl bg-muted/60 px-4 py-3">
       <p className="text-sm text-muted-foreground">{label}</p>
       <p className="mt-0.5 text-xl font-semibold tabular-nums">{value}</p>
       {details.map((detail, index) => (
@@ -230,6 +258,6 @@ function Figure({
           {detail}
         </p>
       ))}
-    </div>
+    </Reveal>
   );
 }
