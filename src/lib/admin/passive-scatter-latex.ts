@@ -1,7 +1,7 @@
 // pgfplots scatter plots of each student's passive share against how much it rests
 // on, for the researchers' report: pre alone (DL-092) and pre and post joined per
 // student (DL-093), for the share of codes or of prompts (DL-099); and the page's
-// chart per lesson (DL-101). They hold counts only, never participant codes.
+// chart per lesson (DL-101, DL-103). They hold counts only, never participant codes.
 import type {
   PassiveAggregation,
   PassiveFigure,
@@ -9,6 +9,7 @@ import type {
   PassiveStudents,
 } from "@/lib/admin/passive-share";
 import type {
+  PairedChange,
   StudentCounts,
   StudentPair,
 } from "@/lib/admin/passive-statistics";
@@ -32,11 +33,12 @@ type MeasureText = {
   lessonsTitle: string;
   lessonSelection: Record<PassiveStudents, string>;
   pooledLine: string;
-  // Caption pieces for the figure per lesson.
+  // Caption and note pieces for the figure per lesson.
   lessonsName: string;
   lessonDot: string;
   lessonPooled: string;
   lessonN: string;
+  testStudents: string;
 };
 
 const MEASURES: Record<PassiveMeasure, MeasureText> = {
@@ -86,11 +88,12 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
         "students with AI coding in all four lessons and P, A or C codes in the lesson",
     },
     pooledLine: "100 * all P codes / all P + A + C codes",
-    lessonsName: "Share of passive behaviours per lesson",
+    lessonsName: "Share of Passive Behaviours per Lesson",
     lessonDot:
       "one student's share of passive behaviours among their coded behaviours in the lesson",
     lessonPooled: "all passive behaviours over all coded behaviours",
     lessonN: "students with coded behaviours in the lesson",
+    testStudents: "with coded behaviours both before and after",
   },
   prompts: {
     column: "prompts",
@@ -136,11 +139,12 @@ const MEASURES: Record<PassiveMeasure, MeasureText> = {
       allFour: "students with AI coding in all four lessons",
     },
     pooledLine: "100 * all prompts with a P code / all prompts",
-    lessonsName: "Share of prompts with a passive behaviour per lesson",
+    lessonsName: "Share of Prompts With a Passive Behaviour per Lesson",
     lessonDot:
       "one student's share of their prompts in the lesson with a passive behaviour",
     lessonPooled: "all prompts with a passive behaviour over all prompts",
     lessonN: "students with AI coding in the lesson",
+    testStudents: "with AI coding both before and after",
   },
 };
 
@@ -241,13 +245,15 @@ export function passivePrePostScatterLatex(
   ].join("\n");
 }
 
-// The page's chart per lesson: a dot per student and the group's share joined
-// by a line, with n under each lesson.
+// The page's chart per lesson as an APA figure (DL-101, DL-103): a dot per
+// student and the group's share joined by a line, with n under each lesson, the
+// two reflections between the lessons and the pre/post Wilcoxon test above.
 export function passiveLessonsLatex(
   lessons: readonly Pick<
     PassiveFigure,
     "share" | "students" | "studentCounts"
   >[],
+  change: Pick<PairedChange, "students" | "wilcoxon">,
   measure: PassiveMeasure,
   aggregation: PassiveAggregation,
   selection: PassiveStudents,
@@ -268,8 +274,8 @@ export function passiveLessonsLatex(
       : [
           {
             lesson: index + 1,
+            percent: 100 * share,
             share: (100 * share).toFixed(2),
-            label: Math.round(100 * share),
           },
         ],
   );
@@ -288,6 +294,12 @@ export function passiveLessonsLatex(
     aggregation === "mean"
       ? "the mean of the students' shares"
       : `the group's pooled share, ${text.lessonPooled}`;
+  const { wilcoxon } = change;
+  const tested = `${change.students} ${change.students === 1 ? "student" : "students"} ${text.testStudents}`;
+  const test =
+    wilcoxon === null
+      ? ""
+      : ` The $p$ value is from a Wilcoxon signed-rank test of each student's share before the first reflection (lessons 1--2) against after it (lessons 3--4), with each student's ${text.column} from the two lessons pooled, for the ${tested}.`;
 
   return [
     text.lessonsTitle,
@@ -298,55 +310,77 @@ export function passiveLessonsLatex(
     aggregation === "mean"
       ? "% Line: the mean of the students' shares in each lesson."
       : `% Line: the pooled share in each lesson, ${text.pooledLine}.`,
+    wilcoxon === null
+      ? "% p: none, since no student's share changed between lessons 1-2 and 3-4."
+      : `% p: Wilcoxon signed-rank test of lessons 1-2 against 3-4 for the ${tested}, ${wilcoxon.n} of them with a change; unchanged students are left out.`,
+    "% The shaded lessons come after the first reflection.",
     PREAMBLE,
     String.raw`\begin{figure}[htbp]`,
     String.raw`  \centering`,
+    String.raw`  \caption{${text.lessonsName}}`,
+    String.raw`  \label{${text.label}-lessons}`,
     String.raw`  \begin{tikzpicture}`,
     String.raw`    \begin{axis}[`,
     String.raw`      width=0.9\linewidth,`,
-    String.raw`      height=6cm,`,
+    String.raw`      height=6.5cm,`,
     String.raw`      xmin=0.5, xmax=4.5,`,
+    String.raw`      ymin=0, ymax=100,`,
+    // The period headings and the test sit above the plot.
+    String.raw`      clip=false,`,
+    String.raw`      axis lines*=left,`,
     String.raw`      xtick={1,2,3,4},`,
     `      xticklabels={${ticks}},`,
     String.raw`      xticklabel style={align=center},`,
     String.raw`      major x tick style={draw=none},`,
-    `      ylabel={${text.ylabel}},`,
-    String.raw`      ymin=0, ymax=100,`,
     String.raw`      ytick={0,25,50,75,100},`,
     String.raw`      ymajorgrids,`,
+    String.raw`      grid style={black!12},`,
+    `      ylabel={${text.ylabel}},`,
     String.raw`    ]`,
-    String.raw`      \addplot[only marks, mark=*, mark size=1.5pt,`,
-    String.raw`        mark options={fill=black, fill opacity=0.25, draw opacity=0}]`,
+    String.raw`      \fill[black, fill opacity=0.06] (axis cs:2.5,0) rectangle (axis cs:4.5,100);`,
+    // Named under the lesson labels, where no share label can reach them; xticklabel
+    // cs places them along the axis from 0 to 1, past the tick labels.
+    ...[2.5, 3.5].flatMap((x, index) => {
+      const along = (x - 0.5) / 4;
+      return [
+        String.raw`      \draw[densely dashed, black!55] (axis cs:${x},100) -- (xticklabel cs:${along},2pt);`,
+        String.raw`      \node[anchor=north, font=\footnotesize, black!75] at (xticklabel cs:${along},3pt) {Reflection ${index + 1}};`,
+      ];
+    }),
+    String.raw`      \addplot[only marks, mark=*, mark size=1.6pt,`,
+    String.raw`        mark options={fill=black, fill opacity=0.2, draw opacity=0}]`,
     String.raw`        table[x=x, y=share, row sep=\\] {`,
     String.raw`      lesson x ${text.column} passive share \\`,
     ...dots,
     String.raw`    };`,
     // Dashed across a lesson without students, as on the page.
     ...lineRuns(points).map(({ dashed, points }) => {
-      const style = dashed ? "black, thick, dashed" : "black, thick";
-      const coordinates = points
-        .map(({ lesson, share }) => `(${lesson},${share})`)
-        .join(" ");
-      return String.raw`      \addplot[forget plot, ${style}] coordinates {${coordinates}};`;
+      const style = dashed ? "black, very thick, dashed" : "black, very thick";
+      return String.raw`      \addplot[forget plot, ${style}] coordinates {${coordinates(points)}};`;
     }),
-    String.raw`      \addplot[only marks, mark=*, mark size=2.5pt,`,
-    String.raw`        mark options={fill=black, draw=white, line width=0.8pt},`,
-    String.raw`        point meta=explicit symbolic,`,
-    String.raw`        nodes near coords={\pgfplotspointmeta\,\%},`,
-    String.raw`        every node near coord/.append style={anchor=south west, font=\small,`,
-    String.raw`          fill=white, fill opacity=0.8, text opacity=1, inner sep=1.5pt}]`,
-    String.raw`        table[x=lesson, y=share, meta=label, row sep=\\] {`,
-    String.raw`      lesson share label \\`,
-    ...points.map(
-      ({ lesson, share, label }) => `      ${lesson} ${share} ${label} \\\\`,
-    ),
-    String.raw`    };`,
+    String.raw`      \addplot[only marks, mark=*, mark size=2.8pt,`,
+    String.raw`        mark options={fill=black, draw=white, line width=0.8pt}]`,
+    `        coordinates {${coordinates(points)}};`,
+    ...shareLabels(points),
+    String.raw`      \node[anchor=south, font=\small, yshift=12pt] (pre) at (axis cs:1.5,100) {Pre-intervention};`,
+    String.raw`      \node[anchor=south, font=\small, yshift=12pt] (post) at (axis cs:3.5,100) {Post-intervention};`,
     String.raw`    \end{axis}`,
+    ...(wilcoxon === null
+      ? []
+      : [
+          String.raw`    \draw ([yshift=2pt]pre.north) -- ++(0,5pt)`,
+          String.raw`      -| node[pos=0.25, above, font=\small] {${pValue(wilcoxon.p)}}`,
+          String.raw`      ([yshift=2pt]post.north);`,
+        ]),
     String.raw`  \end{tikzpicture}`,
+    "",
+    String.raw`  \begin{minipage}{0.9\linewidth}`,
+    String.raw`    \footnotesize\raggedright`,
     ...wrap(
-      String.raw`\caption{${text.lessonsName}. Each dot is ${text.lessonDot}, and the line joins ${line}; ${n}}`,
+      String.raw`\textit{Note.} Each grey dot is ${text.lessonDot}, and the black line joins ${line}; ${n} Dashed lines mark the reflection sessions at the end of lessons 2 and 3.${test}`,
+      "    ",
     ),
-    String.raw`  \label{${text.label}-lessons}`,
+    String.raw`  \end{minipage}`,
     String.raw`\end{figure}`,
     "",
   ].join("\n");
@@ -358,7 +392,32 @@ function spread(rank: number): number {
   return ((((rank * 37) % 23) - 11) * 1.6) / 145;
 }
 
-type LinePoint = { lesson: number; share: string };
+type LinePoint = { lesson: number; percent: number; share: string };
+
+function coordinates(points: readonly LinePoint[]): string {
+  return points.map(({ lesson, share }) => `(${lesson},${share})`).join(" ");
+}
+
+// Each share in whole percent, just right of its lesson's dots so it hides no
+// student, and below when the line rises from there, so the line does not run
+// through it. Near 0 % it stays above, clear of the axis; near 100 % it reaches
+// above the plot, under the period headings, which sit high enough for it.
+function shareLabels(points: readonly LinePoint[]): string[] {
+  return points.map(({ lesson, percent }, index) => {
+    const next = points[index + 1];
+    const rising = next !== undefined && next.percent > percent;
+    const below = rising && percent >= 10;
+    const y = (percent + (below ? -1.5 : 1.5)).toFixed(2);
+    const anchor = below ? "north west" : "south west";
+    return String.raw`      \node[anchor=${anchor}, font=\small\bfseries, inner sep=1pt] at (axis cs:${(lesson + 0.14).toFixed(2)},${y}) {${Math.round(percent)}\,\%};`;
+  });
+}
+
+// APA style: no leading zero. Math mode, since a text-mode < prints as ¡ in the
+// default font encoding.
+function pValue(p: number): string {
+  return p < 0.001 ? "$p < .001$" : `$p = ${p.toFixed(3).replace(/^0/, "")}$`;
+}
 
 function lineRuns(
   points: readonly LinePoint[],
@@ -373,18 +432,19 @@ function lineRuns(
   return runs;
 }
 
-// Breaks a caption into lines of about 80 characters, indented under \caption.
-function wrap(caption: string): string[] {
+// Breaks a paragraph into indented lines of about 80 characters.
+function wrap(text: string, indent: string): string[] {
   const lines: string[] = [];
-  let line = " ";
-  for (const word of caption.split(" ")) {
-    if (line.length + word.length + 1 > 80 && line.trim()) {
-      lines.push(line);
-      line = "   ";
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && indent.length + line.length + word.length + 1 > 80) {
+      lines.push(indent + line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
     }
-    line += ` ${word}`;
   }
-  return [...lines, line];
+  return [...lines, indent + line];
 }
 
 function axis(

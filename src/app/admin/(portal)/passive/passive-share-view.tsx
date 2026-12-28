@@ -180,6 +180,7 @@ export function PassiveShareView({
           <CopyTextButton
             text={passiveLessonsLatex(
               result.lessons,
+              result.statistics.change,
               measure,
               aggregation,
               selection,

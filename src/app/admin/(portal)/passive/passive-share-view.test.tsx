@@ -304,6 +304,11 @@ describe("PassiveShareView", () => {
     );
     expect(latex).toContain(String.raw`{Lesson 2\\$n = 1$}`);
     expect(latex).toContain(String.raw`\label{fig:passive-lessons}`);
+    // The page's Wilcoxon test, with student 2 unchanged and left out of it.
+    expect(latex).toContain("{$p = .317$}");
+    expect(latex.replace(/\s+/g, " ")).toContain(
+      "for the 2 students with coded behaviours both before and after.",
+    );
   });
 
   test("copies the chart per lesson as the switches choose", async () => {
