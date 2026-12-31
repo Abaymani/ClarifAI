@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { AgreementSection } from "@/app/_landing/agreement-section";
 import { AnimatedNumber } from "@/app/_landing/animated-number";
 import { formatDate } from "@/app/_landing/format";
 import { PassiveSection } from "@/app/_landing/passive-section";
-import { Reveal } from "@/app/_landing/reveal";
+import { FrameworkLink } from "@/app/_landing/framework-link";
+import { Reveal, RevealFallback } from "@/app/_landing/reveal";
 import { cachedPublicStatistics } from "@/lib/public/cached-statistics";
 import type { StoredPublicStatistics } from "@/lib/public/statistics";
 
@@ -37,12 +37,7 @@ export default async function Home() {
       lang="en"
       className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-14 px-5 py-10 sm:px-8 sm:py-16"
     >
-      {/* Without JavaScript nothing would reveal the blocks, so show them. */}
-      <noscript>
-        <style>
-          {"[data-reveal]{opacity:1!important;transform:none!important}"}
-        </style>
-      </noscript>
+      <RevealFallback />
       <header className="flex flex-col gap-3">
         <Reveal>
           <p className="text-sm font-semibold tracking-wide text-muted-foreground">
@@ -71,6 +66,7 @@ export default async function Home() {
           {statistics.agreement ? (
             <AgreementSection agreement={statistics.agreement} />
           ) : null}
+          <FrameworkLink />
           <Methods />
           <Reveal>
             <footer className="border-t pt-6 text-sm text-muted-foreground">
@@ -138,14 +134,7 @@ function Methods() {
             Each student prompt was coded with a framework of passive (P),
             active (A) and constructive (C) behaviours based on ICAP (Chi and
             Wylie, 2014), with separate codes for prompts the framework does not
-            cover. The{" "}
-            <Link
-              href="/framework"
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              coding framework
-            </Link>{" "}
-            lists the P, A and C codes and the sequence codes.
+            cover.
           </li>
           <li>
             Passive prompting is the share of a student&apos;s prompts with at

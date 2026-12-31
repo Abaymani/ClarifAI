@@ -53,3 +53,46 @@ export function Reveal({
     </RevealContext>
   );
 }
+
+// A table row that slides in a moment after the row above it, once its block
+// has been revealed (DL-109).
+export function RevealRow({
+  index,
+  className,
+  children,
+}: {
+  // The row's place in its table, which sets its delay.
+  index: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const shown = useRevealed();
+  const reduced = useReducedMotion();
+
+  return (
+    <motion.tr
+      data-reveal
+      className={className}
+      initial={{ opacity: 0, x: -16 }}
+      animate={shown ? { opacity: 1, x: 0 } : undefined}
+      transition={
+        reduced
+          ? { duration: 0 }
+          : { duration: 0.6, ease: EASE_OUT, delay: 0.2 + index * 0.05 }
+      }
+    >
+      {children}
+    </motion.tr>
+  );
+}
+
+// Without JavaScript nothing would reveal the blocks, so show them.
+export function RevealFallback() {
+  return (
+    <noscript>
+      <style>
+        {"[data-reveal]{opacity:1!important;transform:none!important}"}
+      </style>
+    </noscript>
+  );
+}
