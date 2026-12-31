@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { AgreementSection } from "@/app/_landing/agreement-section";
 import { AnimatedNumber } from "@/app/_landing/animated-number";
@@ -137,7 +138,14 @@ function Methods() {
             Each student prompt was coded with a framework of passive (P),
             active (A) and constructive (C) behaviours based on ICAP (Chi and
             Wylie, 2014), with separate codes for prompts the framework does not
-            cover.
+            cover. The{" "}
+            <Link
+              href="/framework"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              coding framework
+            </Link>{" "}
+            lists the P, A and C codes and the sequence codes.
           </li>
           <li>
             Passive prompting is the share of a student&apos;s prompts with at

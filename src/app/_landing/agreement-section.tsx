@@ -1,7 +1,7 @@
 import { ChevronRight } from "lucide-react";
 
 import { AnimatedNumber } from "@/app/_landing/animated-number";
-import { CODE_NAMES, LEVEL_NAMES } from "@/app/_landing/code-names";
+import { CODE_NAMES, LEVEL_NAMES } from "@/lib/public/code-names";
 import {
   DASH,
   bandName,
