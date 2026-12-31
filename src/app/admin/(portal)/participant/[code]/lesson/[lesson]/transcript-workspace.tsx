@@ -362,8 +362,10 @@ function TranscriptSequenceGrid({
           return (
             <div
               key={message.index}
+              // `AI-koder` links to a prompt by its number (DL-107).
+              id={`message-${message.index}`}
               data-sequence-highlighted={highlighted ? "true" : undefined}
-              className="flex min-w-0 flex-col"
+              className="flex min-w-0 scroll-mt-6 flex-col"
               style={{
                 gridColumn: laneCount + 1,
                 gridRow: index + 1,

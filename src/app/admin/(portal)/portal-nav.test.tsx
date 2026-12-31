@@ -39,7 +39,7 @@ describe("PortalNav", () => {
       screen
         .getAllByRole("link")
         .map((link) => link.getAttribute("aria-current")),
-    ).toEqual([null, null, null, null, null, null]);
+    ).toEqual([null, null, null, null, null, null, null]);
   });
 
   test("links to the kappa page next to the alpha page", () => {
@@ -53,6 +53,7 @@ describe("PortalNav", () => {
         "Överensstämmelse κ",
         "Utveckling",
         "Andel passivt",
+        "AI-koder",
         "Startsidan",
       ],
     );
@@ -80,5 +81,14 @@ describe("PortalNav", () => {
         .getByRole("link", { name: "Utveckling" })
         .getAttribute("aria-current"),
     ).toBe("page");
+  });
+
+  test("links to the AI code page", () => {
+    pathname.current = "/admin/codes";
+    render(<PortalNav />);
+
+    const link = screen.getByRole("link", { name: "AI-koder" });
+    expect(link.getAttribute("href")).toBe("/admin/codes");
+    expect(link.getAttribute("aria-current")).toBe("page");
   });
 });
