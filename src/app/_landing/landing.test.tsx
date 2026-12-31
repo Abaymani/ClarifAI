@@ -1,12 +1,11 @@
 import {
-  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 
 import { AgreementSection } from "@/app/_landing/agreement-section";
 import {
@@ -16,12 +15,18 @@ import {
   formatShare,
   formatStatistic,
 } from "@/app/_landing/format";
+import { FrameworkLink } from "@/app/_landing/framework-link";
 import { PassiveSection } from "@/app/_landing/passive-section";
 import type {
   PublicAgreement,
   PublicPassive,
   PublicStatistics,
 } from "@/lib/public/statistics";
+
+import {
+  scrollToEverything,
+  stubIntersectionObserver,
+} from "../../../tests/helpers/fake-intersection-observer";
 
 function passive(pre: number, post: number): PublicPassive {
   return {
@@ -99,61 +104,7 @@ const AGREEMENT: PublicAgreement = {
   })),
 };
 
-// jsdom has no IntersectionObserver. This one reports nothing until a test
-// scrolls, and then that every observed block is in view.
-class FakeObserver {
-  static instances = new Set<FakeObserver>();
-  static scrolled = false;
-  elements = new Set<Element>();
-
-  constructor(private callback: IntersectionObserverCallback) {
-    FakeObserver.instances.add(this);
-  }
-
-  observe(element: Element) {
-    this.elements.add(element);
-    if (FakeObserver.scrolled) this.report(element);
-  }
-
-  unobserve(element: Element) {
-    this.elements.delete(element);
-  }
-
-  disconnect() {
-    this.elements.clear();
-  }
-
-  report(element: Element) {
-    this.callback(
-      [
-        {
-          target: element,
-          isIntersecting: true,
-          intersectionRatio: 1,
-        } as unknown as IntersectionObserverEntry,
-      ],
-      this as unknown as IntersectionObserver,
-    );
-  }
-}
-
-function scrollToEverything() {
-  FakeObserver.scrolled = true;
-  act(() => {
-    for (const observer of FakeObserver.instances) {
-      for (const element of observer.elements) observer.report(element);
-    }
-  });
-}
-
-beforeEach(() => {
-  FakeObserver.scrolled = false;
-  vi.stubGlobal("IntersectionObserver", FakeObserver);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+stubIntersectionObserver();
 
 // Screen readers get the final value at once, whatever the count shows.
 function final(text: string): HTMLElement {
@@ -311,5 +262,19 @@ describe("AgreementSection", () => {
     // A code with few uses is marked, and an unused one shows a dash.
     expect(passive.getAllByText("0.52*")).toHaveLength(3);
     expect(passive.getAllByTitle("Used on 0 prompts")[0].textContent).toBe("–");
+  });
+});
+
+describe("FrameworkLink", () => {
+  test("leads to the coding framework", () => {
+    render(<FrameworkLink />);
+
+    expect(
+      screen
+        .getByRole("link", {
+          name: /^See the full coding framework with examples/,
+        })
+        .getAttribute("href"),
+    ).toBe("/framework");
   });
 });

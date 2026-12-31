@@ -2,6 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 
 import { PassiveSection } from "@/app/_landing/passive-section";
+import { Reveal, RevealRow } from "@/app/_landing/reveal";
 import type { PublicPassive } from "@/lib/public/statistics";
 
 // A file of its own: motion reads the setting once per page load.
@@ -90,5 +91,24 @@ describe("with reduced motion", () => {
         expect(block.style.opacity).toBe("1");
       }
     });
+  });
+
+  test("shows table rows at once, without waiting for a scroll", async () => {
+    render(
+      <Reveal>
+        <table>
+          <tbody>
+            <RevealRow index={8}>
+              <td>P9</td>
+            </RevealRow>
+          </tbody>
+        </table>
+      </Reveal>,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByRole("row").style.opacity).toBe("1"),
+    );
+    expect(screen.getByRole("row").style.transform).toBe("none");
   });
 });

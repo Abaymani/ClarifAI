@@ -1,5 +1,5 @@
 # Human-written docs and research material keep their authors' formatting.
 *.md
 docs/
-framework/
+/framework/
 pnpm-lock.yaml
